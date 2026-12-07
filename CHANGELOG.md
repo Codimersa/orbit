@@ -10,6 +10,11 @@ Each release updates the version in `plugins/ai-flow/.claude-plugin/plugin.json`
 
 ## [Unreleased]
 
+## [1.18.1] - 2026-12-07
+
+### Changed
+- `/ai-flow:setup po`: when it prepares BMAD in a repo, the PO now gets one short question in plain words ("standard Codimersa configuration, everything in Spanish, nothing is published without your approval. Go on?") instead of the list of BMAD settings. The detail is shown only if they ask. Dev and tech lead still see the settings. Not run for real yet.
+
 ## [1.18.0] - 2026-12-07
 
 The wiki copy was run against the real wiki into a scratch folder: 15 pages, and the contract reported as not there yet. Not run for real: publishing the contract from `setup`, and `create-epic`, `assign` and `take-task` reading it from the wiki.

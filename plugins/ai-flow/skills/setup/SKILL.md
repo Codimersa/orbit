@@ -119,7 +119,10 @@ If `_bmad/` doesn't exist at the repo root and the BMAD skills are available:
    - **Artifact destinations (`artifact_destinations`):** none. Publishing to Boards is done by `create-epic`; there must not be two paths.
    - **Knowledge sources (`knowledge_sources`):** the `azure-devops` MCP, read only (`mode` = `ask`), so agents can look up existing work items. Add the ADR folder too, if the repo has one.
    - **Everything else:** BMAD's defaults.
-3. BMAD requires the user to confirm its answers. Never accept them on the user's behalf: show them in one summary and wait for a "yes".
+3. BMAD requires the user to confirm its answers. Never accept them on the user's behalf: ask, and wait for a "yes". How you ask depends on the role:
+   - **`po`:** one short question in plain words, with no setting names, folders or tool names. For example: "Voy a preparar la herramienta con la que se escriben el PRD y las historias, con la configuración estándar de Codimersa: todo en español, y nada se publica sin tu aprobación. ¿Sigo?". Offer the detail only as an option ("ver el detalle"), and if they ask for it, give each answer above as one line of what it means for them, not as a setting. Their "yes" to the short question is the confirmation of the answers above, and only of those: if they want something different, or BMAD asks something this list doesn't cover, show that one question as it is.
+   - **`dev` or `lead`:** show the answers in one summary, as settings.
+   - Whatever the role, say only what is true of this repo: don't say the product lives in a single repo unless the team said so.
 4. If BMAD offers a tour at the end, skip it and continue with this flow.
 
 If `_bmad/` already exists, don't reconfigure it; just report its status in step 5.
