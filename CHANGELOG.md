@@ -10,6 +10,11 @@ Each release updates the version in `plugins/ai-flow/.claude-plugin/plugin.json`
 
 ## [Unreleased]
 
+## [1.18.2] - 2026-12-07
+
+### Changed
+- `/ai-flow:create-epic`: when it's given text instead of an idea page, it now asks once whether to save it as an idea first (and runs `/ai-flow:idea` with the same text) or to go on to the epic. It also says so when an existing idea page looks like the same subject. Not run for real yet.
+
 ## [1.18.1] - 2026-12-07
 
 ### Changed
