@@ -11,33 +11,31 @@ La Wiki del proyecto guarda los documentos (contexto, mapa del código, ideas, �
 
 ## Inicio rápido
 
-**Todos, una vez** (unos cinco minutos). En Claude Code:
+**Todos, una vez** (unos cinco minutos), en la app **Claude Desktop**:
 
-```
-/plugin marketplace add Codimersa/ia-plugins
-/plugin install ai-flow@codimersa
-```
+1. Abre Claude Desktop y entra a la pestaña **Code**.
+2. Ve a **Plugins → Add → Add marketplace** y escribe el repo de GitHub del marketplace: `Codimersa/ia-plugins`.
+3. Dale **Sync** al marketplace.
+4. Cuando termine, en el plugin `ai-flow` elige **Add to this computer**.
+5. Abre un chat de Code en la carpeta del repo del proyecto y escribe:
 
-Reinicia Claude Code, abre la carpeta del repo del proyecto y corre `/ai-flow:setup`. Te pregunta tu rol y te dice qué te falta. Los detalles están en [Instalación](#instalación-una-vez-por-persona).
+   ```
+   /plugin install ai-flow@codimersa
+   ```
 
-**Si eres PO o PM**
+6. En ese mismo chat corre `/ai-flow:setup`. Te pregunta tu rol y te dice qué te falta.
 
-| Paso | Comando | Qué pasa |
+Los comandos se escriben siempre **dentro de un chat de Code** en Claude Desktop, no en un chat normal. Los detalles están en [Instalación](#instalación-una-vez-por-persona).
+
+**Qué puedes hacer**
+
+| | PO / PM | Dev |
 |---|---|---|
-| 1 | `/ai-flow:context` | Trae lo que el proyecto ya sabe: contexto, mapa del código, ideas y épicas. |
-| 2 | `/ai-flow:idea Quiero que…` | Guarda tu idea en la Wiki, aunque esté a medias, con lo que falta definir. Se retoma con `/ai-flow:idea <título>`. |
-| 3 | `/ai-flow:create-epic <título de la idea>` | La convierte en PRD, diseño, arquitectura e historias. Apruebas cada etapa. Las historias quedan en Boards como borrador. |
-| 4 | `/ai-flow:assign <id> <persona>` | Libera la historia: la pasa a **To-Do** y se la asigna a un dev. |
-| 5 | *(en Boards)* | Cuando vuelve en **Ready for testing**, la pruebas y la pasas a **Done**. |
-
-**Si eres dev**
-
-| Paso | Comando | Qué pasa |
-|---|---|---|
-| 1 | `/ai-flow:take-task <id>` | Lee la historia, te propone el plan y espera tu aprobación. |
-| 2 | *(apruebas el plan)* | Crea las Tasks y la rama, implementa con TDD y abre el PR con `AB#<id>`. |
-| 3 | *(revisión y merge en GitHub)* | Una persona revisa y aprueba el PR. |
-| 4 | `/ai-flow:sync` | Pasa tus historias ya mergeadas a **Ready for testing** y avisa al PO. |
+| Para empezar | `/ai-flow:context`: trae lo que el proyecto ya sabe (contexto, mapa del código, ideas y épicas). | `/ai-flow:take-task <id>`: lee la historia, te propone el plan y espera tu aprobación. |
+| El trabajo | `/ai-flow:idea Quiero que…`: guarda tu idea en la Wiki, aunque esté a medias. Se retoma con `/ai-flow:idea <título>`. | Apruebas el plan y crea las Tasks y la rama, implementa con TDD y abre el PR con `AB#<id>`. |
+| | `/ai-flow:create-epic <título de la idea>`: la convierte en PRD, diseño, arquitectura e historias; apruebas cada etapa. Las historias quedan en Boards como borrador. | Una persona revisa y aprueba el PR en GitHub. |
+| Entregar | `/ai-flow:assign <id> <persona>`: pasa la historia a **To-Do** y se la asigna a un dev. | `/ai-flow:sync`: pasa tus historias ya mergeadas a **Ready for testing** y avisa al PO. |
+| Cerrar | En Boards: cuando vuelve en **Ready for testing**, la pruebas y la pasas a **Done**. | `/ai-flow:check-docs`: revisa que `AGENTS.md`, `CLAUDE.md` y el README sigan describiendo el proyecto como es. |
 
 **Si eres tech lead y vas a sumar un repo**
 
@@ -56,18 +54,25 @@ Son dos pasos: instalar el plugin, que es igual para todos, y decirle tu rol, qu
 
 Necesitas:
 
-- [Claude Code](https://claude.com/claude-code), app de escritorio o terminal.
+- La app [Claude Desktop](https://claude.com/download), que trae Claude Code en la pestaña **Code**. También sirve Claude Code en la terminal.
 - Node 20 o más. Funciona en macOS, Windows y Linux.
 - Una cuenta de GitHub con acceso de lectura a este repo y `gh auth login` hecho con ella. El repo es privado: sin eso el primer comando responde "Repository not found".
 
-Dentro de Claude Code:
+En la app **Claude Desktop**:
 
-```
-/plugin marketplace add Codimersa/ia-plugins
-/plugin install ai-flow@codimersa
-```
+1. Entra a la pestaña **Code**.
+2. Ve a **Plugins → Add → Add marketplace** y escribe `Codimersa/ia-plugins` (el repo de GitHub del marketplace).
+3. Dale **Sync**. Si responde "Repository not found", tu cuenta de GitHub no tiene acceso al repo o `gh` está con otra cuenta.
+4. Después del sync, en el plugin `ai-flow` elige **Add to this computer**.
+5. Abre un chat de Code y escribe:
 
-Reinicia Claude Code. Si el repo en el que trabajas ya fue preparado por el tech lead, no hace falta escribir esos comandos: Claude Code te ofrece instalar todo al abrirlo.
+   ```
+   /plugin install ai-flow@codimersa
+   ```
+
+Si usas Claude Code en la terminal, es lo mismo con dos comandos: `/plugin marketplace add Codimersa/ia-plugins` y `/plugin install ai-flow@codimersa`; después reinicia Claude Code.
+
+Si el repo en el que trabajas ya fue preparado por el tech lead, Claude Code te ofrece instalar todo al abrirlo.
 
 **Inicio de sesión de Microsoft.** El plugin trae la conexión con Azure DevOps (organización `codimersa`). La primera vez que se usa abre el navegador: entra con tu cuenta **de trabajo**.
 
@@ -75,7 +80,7 @@ Para que no lo pida en cada arranque, instala el [Azure CLI](https://learn.micro
 
 ### 2. Decir tu rol
 
-Abre en Claude Code la carpeta del repo del proyecto y corre:
+Abre un chat de Code en la carpeta del repo del proyecto y corre:
 
 ```
 /ai-flow:setup
@@ -246,6 +251,8 @@ Los rombos son decisiones de una persona: nada avanza sin ellas. Solo el PO pasa
 El flujo completo y la configuración del tablero: [`docs/azure-boards-github-setup.md`](docs/azure-boards-github-setup.md).
 
 ## Actualizar
+
+En Claude Desktop: **Plugins**, y en el marketplace `codimersa` dale **Sync**. O dentro de un chat de Code:
 
 ```
 /plugin marketplace update codimersa

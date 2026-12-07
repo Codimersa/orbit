@@ -13,6 +13,7 @@ Each release updates the version in `plugins/ai-flow/.claude-plugin/plugin.json`
 ### Changed
 - README: the installation section is now two steps (install the plugin, say your role) with what `/ai-flow:setup` checks and asks for a PO and for a dev, side by side, and new troubleshooting rows for the role and for the wrong `gh` account.
 - README: a quickstart per role at the top, the commands grouped by role, a table of what lives in the wiki (context, code map, ideas, epics), and the flow diagram redrawn with `map`, `context`, `idea` and `assign`.
+- README: the install steps are now the ones of the Claude Desktop app (Code tab → Plugins → Add marketplace → Sync → Add to this computer → `/plugin install` in a Code chat), with the terminal as the alternative, and the quickstart shows what a PO and a dev can do in one table side by side.
 
 ## [1.16.0] - 2026-12-07
 
