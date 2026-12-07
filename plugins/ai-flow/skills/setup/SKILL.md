@@ -39,7 +39,12 @@ Talk without technical words: no "MCP", "CLI" or "hook" unless you explain it in
 Check only this, and report it as a short list of "ready" and "what you need to do" (a list, not step 5's table), one concrete step per missing item. This list and the ending below are the whole report:
 
 1. **Connection to Azure Boards**: `core_list_projects` responds and the configured `project` is in the list. If it doesn't respond, the step is "sign in with your work account when the browser opens, then restart Claude Code"; if it still fails, check `node --version` (20 or later) and say Node.js is what's missing. Leave out the rest of that row of step 5; mention the Azure CLI only if they complain about signing in every time.
-2. **BMAD**: the "BMAD" row of step 5. If the plugins are there but `_bmad/` isn't, do step 3 with them (it's where they answer BMAD's questions).
+2. **BMAD** (the tool that helps them write the PRD and the stories): check the "BMAD" row of step 5, and install what is missing for them. A PO shouldn't have to know what a marketplace is, so don't hand them commands: say in one sentence what you'll install and why, ask for one "yes" for all of it, and run it yourself.
+   - **The BMAD plugins are missing** (the `bmad-agent-po` and `bmad-agent-pm` skills aren't available): run `claude plugin marketplace add bmad-code-org/bmad-plugins` (skip it if `claude plugin marketplace list` already shows `bmad`), then `claude plugin install bmad-core-tools@bmad` and `claude plugin install bmad-method@bmad`. Add nothing to those commands: if one stops to ask for a confirmation, show them what it asks and let them answer. Plugins start working in the next session: finish the rest of this check, then tell them to restart Claude Code and run `/ai-flow:setup` again, which will continue from here.
+   - **`uv` is missing** (`command -v uv` fails; BMAD runs on it): install it with the machine's package manager, in the same "yes": `brew install uv` on macOS when `brew` exists, `winget install --id astral-sh.uv -e` on Windows. With no package manager, don't download an installer yourself: say BMAD needs one more program and that the tech lead or IT can install it (name `uv`), and go on.
+   - **The plugins are there but `_bmad/` isn't**: do step 3 with them (it's where they answer BMAD's questions).
+   - If a command fails, don't retry in a loop and don't look for another way: show the message in plain words, say who can help (the tech lead), and go on with the rest of the check.
+   - Installing these changes only their machine. If it would change a file the team commits (`.claude/settings.json`), leave that file as it was and tell the tech lead's step instead.
 3. **The project's board and wiki**, read from `.claude/ai-flow.json`: tell them the project name, and where ideas are written (`wiki.ideasPath`) if there is a wiki. With no wiki (`wiki.name` empty), say ideas are given as text to `create-epic`.
 
 Don't check or mention `gh`, GitHub accounts, the git identity, Superpowers, Spec Kit, the test command, the GitHub check or the code graph. A PO doesn't need a GitHub account to use this flow.
@@ -154,7 +159,7 @@ Then:
 
 ## 5. Check requirements
 
-Check each one and report with a table (requirement, status, how to fix). Don't install anything unless the user asks. For `po` and `dev`, check only the rows their section in step 0 names, and leave the others out of the report: a row that isn't theirs is noise, not information.
+Check each one and report with a table (requirement, status, how to fix). Don't install anything unless the user asks; the one exception is BMAD for the `po` role, which this skill installs with the person's "yes" (section "PO or PM"). For `po` and `dev`, check only the rows their section in step 0 names, and leave the others out of the report: a row that isn't theirs is noise, not information.
 
 | Requirement | How to check | If missing |
 |---|---|---|

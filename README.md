@@ -86,7 +86,7 @@ Abre un chat de Code en la carpeta del repo del proyecto y corre:
 /ai-flow:setup
 ```
 
-Te pregunta si eres **PO/PM**, **dev** o **tech lead**, revisa solo lo que ese rol necesita en tu máquina y, por cada cosa que falte, te da el paso exacto. No instala nada ni inicia sesión por ti. También puedes decirlo directo: `/ai-flow:setup po`, `/ai-flow:setup dev` o `/ai-flow:setup lead`.
+Te pregunta si eres **PO/PM**, **dev** o **tech lead**, revisa solo lo que ese rol necesita en tu máquina y, por cada cosa que falte, te da el paso exacto. Nunca inicia sesión por ti, y solo instala una cosa: BMAD para el PO, con su "sí". También puedes decirlo directo: `/ai-flow:setup po`, `/ai-flow:setup dev` o `/ai-flow:setup lead`.
 
 | | PO / PM | Dev |
 |---|---|---|
@@ -99,7 +99,7 @@ Te pregunta si eres **PO/PM**, **dev** o **tech lead**, revisa solo lo que ese r
 
 **Si eres PO o PM**
 
-- Lo único que tienes que tener a mano es tu cuenta de trabajo de Microsoft. BMAD viene como plugin y Claude Code lo ofrece al abrir el repo; necesita `uv` instalado (el setup te lo dice si falta).
+- Lo único que tienes que tener a mano es tu cuenta de trabajo de Microsoft. Si te falta BMAD (la herramienta con la que se escriben el PRD y las historias), el setup te lo instala: te dice qué va a instalar, espera tu "sí" y lo hace. Después te pide reiniciar Claude Code y volver a correr `/ai-flow:setup`.
 - El setup te muestra el proyecto del tablero y dónde se escriben las ideas, y termina con lo que es tuyo: `/ai-flow:context`, `/ai-flow:idea`, `/ai-flow:create-epic` y `/ai-flow:assign`.
 - `/ai-flow:assign` (pasar una historia a **To-Do** y asignarla sin abrir Boards) solo funciona en una máquina configurada con el rol PO. En cualquier otra el plugin lo bloquea. Pasar a **Done** se hace siempre en Boards.
 

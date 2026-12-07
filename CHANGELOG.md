@@ -10,6 +10,13 @@ Each release updates the version in `plugins/ai-flow/.claude-plugin/plugin.json`
 
 ## [Unreleased]
 
+## [1.17.0] - 2026-12-07
+
+The PO install was not run for real: the `claude plugin` commands it uses were checked to exist, not executed on a machine without BMAD.
+
+### Added
+- `/ai-flow:setup po` now installs BMAD for the PO instead of telling them how: with one "yes" it adds the `bmad` marketplace, installs `bmad-core-tools` and `bmad-method`, and installs `uv` with the machine's package manager (Homebrew or winget) when it is missing. It then asks them to restart Claude Code and run the setup again. Dev and tech lead are unchanged: nothing is installed for them unless they ask. Not run for real yet: the install commands were checked to exist in the CLI, not executed on a machine without BMAD.
+
 ### Changed
 - README: the installation section is now two steps (install the plugin, say your role) with what `/ai-flow:setup` checks and asks for a PO and for a dev, side by side, and new troubleshooting rows for the role and for the wrong `gh` account.
 - README: a quickstart per role at the top, the commands grouped by role, a table of what lives in the wiki (context, code map, ideas, epics), and the flow diagram redrawn with `map`, `context`, `idea` and `assign`.
