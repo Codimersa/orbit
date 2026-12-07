@@ -1,14 +1,35 @@
 # Changelog
 
-Changes to the `ai-flow` plugin. Format based on [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/):
+Changes to the `orbita` plugin (Órbita), called `ai-flow` until 1.18.2. Entries before 2.0.0 use the old name, as it was then. Format based on [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/):
 
 - **Major**: the team must change something (config keys, board states, commands).
 - **Minor**: new behavior that works with the existing config.
 - **Patch**: fixes and wording.
 
-Each release updates the version in `plugins/ai-flow/.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json` and `package.json` (all the same), adds an entry here and gets a git tag `ai-flow-v<version>`.
+Each release updates the version in `plugins/orbita/.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json` and `package.json` (all the same), adds an entry here and gets a git tag `orbita-v<version>` (`ai-flow-v<version>` up to 1.18.2).
 
 ## [Unreleased]
+
+## [2.0.0] - 2026-12-07
+
+The plugin is now called **Órbita** (`orbita`): "organiza personas, agentes y herramientas alrededor de cada historia". Major version because the team must act: every command changes its prefix and each person installs the plugin under its new name.
+
+Tested: `npm test` (103 tests), including the new ones for the old file names. Not run for real: installing `orbita` on a machine that had `ai-flow`, and the renaming step of `/orbita:setup` on a repo.
+
+### Changed
+- **Commands:** `/ai-flow:<command>` → `/orbita:<command>`. Install with `/plugin install orbita@codimersa`.
+- **Files:** `.claude/ai-flow.json` → `.claude/orbita.json`, `.claude/ai-flow.local.json` → `.claude/orbita.local.json`, `~/.claude/ai-flow.user.json` → `~/.claude/orbita.user.json`, the local wiki copy `.ai-flow/` → `.orbita/`, the GitHub check `ai-flow-checks` → `orbita-checks`.
+- **Environment variables:** `AI_FLOW_ADO_AUTH`, `AI_FLOW_ADO_TENANT` → `ORBITA_ADO_AUTH`, `ORBITA_ADO_TENANT`.
+- **Boards tag** on new items: `orbita` instead of `ai-flow`.
+- Plugin folder `plugins/ai-flow` → `plugins/orbita`; release tags are `orbita-v<version>` from now on.
+
+### Added
+- Nothing breaks while a repo or a machine still uses the old names: the guard, the wiki copy and every skill read `.claude/ai-flow.json` and `~/.claude/ai-flow.user.json` when the new files aren't there (the new ones win when both exist), the old environment variables still work, and `create-epic` looks for epics with either tag.
+- `/orbita:setup` renames the old files: each person's role file, and for a tech lead the repo's configuration, GitHub check, `.claude/settings.json` entry and `.gitignore` lines, with one "yes" and without committing. It reminds them to change the required check in the branch protection.
+- The `codimersa-ia` CLI doesn't write a second configuration or a second check in a repo that still has the old ones.
+
+### Not changed
+- The marketplace name (`codimersa`), the repo (`Codimersa/ia-plugins`), the CLI (`codimersa-ia`), the Azure DevOps process name (`Scrum-AIFlow`), and the `ai-flow` tag on work items that already exist.
 
 ## [1.18.2] - 2026-12-07
 

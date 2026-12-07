@@ -8,10 +8,10 @@
   },
   "plugins": [
     {
-      "name": "ai-flow",
-      "source": "./plugins/ai-flow",
-      "description": "AI-assisted delivery flow: create epics with BMAD and publish them to Azure Boards; take a work item and implement it with TDD using Superpowers or Spec Kit; sync merged work back to the board.",
-      "version": "1.18.2"
+      "name": "orbita",
+      "source": "./plugins/orbita",
+      "description": "Órbita organiza personas, agentes y herramientas alrededor de cada historia: ideas and epics with BMAD published to Azure Boards and the wiki; stories implemented with TDD using Superpowers or Spec Kit; merged work synced back to the board for the PO to accept.",
+      "version": "2.0.0"
     }
   ]
 }

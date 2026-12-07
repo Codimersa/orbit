@@ -75,14 +75,14 @@ test("mergeSettings keeps what the repo already had", () => {
   const s = mergeSettings({ permissions: { allow: ["Bash(npm test)"] }, enabledPlugins: { "other@x": true }, extraKnownMarketplaces: { codimersa: { source: { source: "directory", path: "/local" } } } }, "spec-kit");
   assert.deepEqual(s.permissions, { allow: ["Bash(npm test)"] });
   assert.equal(s.enabledPlugins["other@x"], true);
-  assert.equal(s.enabledPlugins["ai-flow@codimersa"], true);
+  assert.equal(s.enabledPlugins["orbita@codimersa"], true);
   assert.equal(s.enabledPlugins["superpowers@claude-plugins-official"], undefined);
   assert.equal(s.extraKnownMarketplaces.codimersa.source.path, "/local");
   assert.equal(s.extraKnownMarketplaces.bmad.source.repo, "bmad-code-org/bmad-plugins");
 });
 
 test("buildRules fills only what was detected and leaves the rest as TODO", () => {
-  const template = readFileSync(new URL("../plugins/ai-flow/references/engineering-rules-template.md", import.meta.url), "utf8");
+  const template = readFileSync(new URL("../plugins/orbita/references/engineering-rules-template.md", import.meta.url), "utf8");
   const a = analyze(repo({ "package.json": { scripts: { test: "jest" }, devDependencies: { jest: "^29.0.0" } } }));
   const out = buildRules(template, a, "2026-12-01");
   assert.match(out, /\| Unit tests \| `npm test` \|/);
@@ -100,16 +100,16 @@ test("plan never overwrites the team's files, but merges settings and .gitignore
   assert.equal(by["docs/flow/engineering-rules.md"].action, "skip");
   assert.equal(by[".claude/settings.json"].action, "update");
   assert.equal(JSON.parse(by[".claude/settings.json"].content).model, "x");
-  assert.equal(by[".gitignore"].content, "node_modules\n.claude/ai-flow.local.json\n.claude/settings.local.json\n_bmad-output/\ngraphify-out/\ndocs/superpowers/\n.superpowers/\n.ai-flow/\n");
+  assert.equal(by[".gitignore"].content, "node_modules\n.claude/orbita.local.json\n.claude/settings.local.json\n_bmad-output/\ngraphify-out/\ndocs/superpowers/\n.superpowers/\n.orbita/\n");
   assert.equal(by[".graphifyignore"].content, "_bmad/\n_bmad-output/\n");
   apply(dir, items);
   assert.equal(readFileSync(join(dir, "docs/flow/engineering-rules.md"), "utf8"), "ours");
   assert.ok(plan(dir, analyze(dir), { devTool: "superpowers" }).every((i) => i.action === "skip"), "a second run changes nothing");
 });
 
-test("the config leaves the board's states for /ai-flow:setup", () => {
+test("the config leaves the board's states for /orbita:setup", () => {
   const dir = repo();
-  const cfg = JSON.parse(plan(dir, analyze(dir), { devTool: "spec-kit", project: "Transformación Codimersa" }).find((i) => i.path === ".claude/ai-flow.json").content);
+  const cfg = JSON.parse(plan(dir, analyze(dir), { devTool: "spec-kit", project: "Transformación Codimersa" }).find((i) => i.path === ".claude/orbita.json").content);
   assert.equal(cfg.project, "Transformación Codimersa");
   assert.equal(cfg.devTool, "spec-kit");
   assert.deepEqual(cfg.states, {});
@@ -137,8 +137,17 @@ test("new creates a committed repo with the flow's files and refuses to reuse a 
   const out = execFileSync("node", [CLI, "new", "servicio-pagos", "--dir", parent], { encoding: "utf8", env });
   const dir = join(parent, "servicio-pagos");
   assert.match(out, /Primer commit hecho/);
-  for (const f of [".claude/ai-flow.json", ".claude/settings.json", "docs/flow/story-contract.md", "docs/flow/engineering-rules.md", ".github/workflows/ai-flow-checks.yml", "README.md"]) assert.ok(existsSync(join(dir, f)), f);
+  for (const f of [".claude/orbita.json", ".claude/settings.json", "docs/flow/story-contract.md", "docs/flow/engineering-rules.md", ".github/workflows/orbita-checks.yml", "README.md"]) assert.ok(existsSync(join(dir, f)), f);
   assert.equal(execFileSync("git", ["status", "--porcelain"], { cwd: dir, encoding: "utf8" }), "");
   assert.throws(() => execFileSync("node", [CLI, "new", "servicio-pagos", "--dir", parent], { encoding: "utf8", env, stdio: "pipe" }), /Ya existe/);
   assert.throws(() => execFileSync("node", [CLI, "new", "Mal Nombre"], { encoding: "utf8", stdio: "pipe" }), /minúsculas/);
+});
+
+test("a repo set up under the old name (ai-flow) doesn't get a second configuration", () => {
+  const dir = repo({ ".claude/ai-flow.json": "{}\n", ".github/workflows/ai-flow-checks.yml": "name: x\n" });
+  const items = plan(dir, analyze(dir), { devTool: "superpowers" });
+  const by = (p) => items.find((i) => i.path === p);
+  assert.equal(by(".claude/orbita.json").action, "skip");
+  assert.match(by(".claude/orbita.json").why, /ai-flow\.json/);
+  assert.equal(by(".github/workflows/orbita-checks.yml").action, "skip");
 });

@@ -1,0 +1,24 @@
+{
+  "name": "orbita",
+  "version": "2.0.0",
+  "description": "Órbita organiza personas, agentes y herramientas alrededor de cada historia: from an idea to stories in Azure Boards with BMAD, to a TDD implementation and a GitHub pull request, and back to the PO to accept.",
+  "author": {
+    "name": "Codimersa"
+  },
+  "keywords": [
+    "azure-boards",
+    "github",
+    "bmad",
+    "superpowers",
+    "spec-kit",
+    "tdd"
+  ],
+  "mcpServers": {
+    "azure-devops": {
+      "command": "node",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/mcp/azure-devops.mjs"
+      ]
+    }
+  }
+}
