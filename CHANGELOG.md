@@ -10,6 +10,9 @@ Each release updates the version in `plugins/ai-flow/.claude-plugin/plugin.json`
 
 ## [Unreleased]
 
+### Changed
+- README: the installation section is now two steps (install the plugin, say your role) with what `/ai-flow:setup` checks and asks for a PO and for a dev, side by side, and new troubleshooting rows for the role and for the wrong `gh` account.
+
 ## [1.16.0] - 2026-12-07
 
 `map` was run once on the pilot repo (five functions), writing its pages to a scratch folder: 9 capabilities, and what the open stories ask for listed as missing. Not run yet: publishing the pages to the wiki, updating an existing map, a large repo, and the skill after its corrections.
