@@ -181,11 +181,14 @@ Opciones: `npx github:Codimersa/ia-plugins help`.
 | Ruta | Qué es | Quién lo escribe |
 |---|---|---|
 | `/Contexto` | Lo que no cambia de una épica a otra: para quién es el sistema, glosario, restricciones, decisiones tomadas, fuera de alcance. | El PO, con `/ai-flow:context write` |
+| `/Contrato-de-historias` | Lo que toda historia debe tener para que un dev la tome. Es uno solo para todos los repos del proyecto. | El tech lead lo publica una vez con `/ai-flow:setup lead`; después el equipo lo cambia en la Wiki |
 | `/Referencia` | El mapa del código: capacidades, arquitectura, datos e integraciones, pendientes y vacíos. Guarda el commit del que salió. | El tech lead, con `/ai-flow:map` |
 | `/Ideas` | Una página por idea, en estado **borrador** o **lista**. | El PO o PM, con `/ai-flow:idea` |
 | `/Epicas` | Los documentos aprobados de cada épica: PRD, diseño, arquitectura. | `/ai-flow:create-epic` |
 
 Las rutas se cambian en `wiki` dentro de `.claude/ai-flow.json`. Las historias no viven aquí: viven en Boards.
+
+**El contrato de historias** se lee de la Wiki. Si la Wiki no tiene esa página, se usa la copia del repo (`docs/flow/story-contract.md`), y si tampoco existe, el contrato por defecto del plugin. **Las reglas de ingeniería** siguen en cada repo de código: describen ese código y cambian con él.
 
 ## El flujo
 

@@ -27,6 +27,7 @@
     "name": "PROJECT-NAME.wiki",
     "contextPath": "/Contexto",
     "referencePath": "/Referencia",
+    "contractPath": "/Contrato-de-historias",
     "ideasPath": "/Ideas",
     "epicsPath": "/Epicas"
   },

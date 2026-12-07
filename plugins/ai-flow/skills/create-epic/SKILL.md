@@ -19,7 +19,7 @@ Talk to the user in their language (the team works in Spanish). The person using
 ## 0. Prepare
 
 1. Read `.claude/ai-flow.json`. If it doesn't exist, run the `setup` skill of this plugin and come back.
-2. Read the contract (the `contract` path; if missing, `${CLAUDE_PLUGIN_ROOT}/references/story-contract.md`). Every story must meet it.
+2. Read the contract: the wiki page `wiki.contractPath` (default `/Contrato-de-historias`) when the project wiki has it; otherwise the repo file at the `contract` path; otherwise `${CLAUDE_PLUGIN_ROOT}/references/story-contract.md`. The `context` skill says how to read it, under "For the other skills". Every story must meet it.
 3. Check that BMAD is available (`bmad-agent-pm`, `bmad-agent-po`, etc.) and that `_bmad/` exists in the repo. If anything is missing, run the `setup` skill, which initializes it, and come back. Never ask the user to run `/bmad` themselves.
 4. Your input is `$ARGUMENTS`. It can be:
    - **A wiki page**: a `dev.azure.com/.../_wiki/...` URL, a path such as `/Ideas/Proveedores`, or a page name under `wiki.ideasPath`. Read it with `mcp__azure-devops__wiki`, action `get_page_content` (the `url`, or `wikiIdentifier` = `wiki.name`, `project` and `path`). Keep its path and link: it's the epic's source.

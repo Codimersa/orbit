@@ -26,7 +26,7 @@ Talk to the user in their language (the team works in Spanish).
 1. Read `.claude/ai-flow.json`. If it doesn't exist, run this plugin's `setup` skill and come back.
 2. **Tool:** use `devTool` from `.claude/ai-flow.local.json` if it exists; otherwise from `.claude/ai-flow.json`. State it in one line ("Going with Superpowers").
 3. **ID:** take the number from `$ARGUMENTS` (accepts `123`, `#123` or `AB#123`). If there is none, ask for it. Don't continue without an ID.
-4. Read the engineering rules file and the contract. If the rules file is missing or still has `TODO` markers, tell the dev which sections are empty and continue only with their "yes"; never fill them in yourself.
+4. Read the engineering rules file (the `rules` path, always in the repo) and the contract: the wiki page `wiki.contractPath` (default `/Contrato-de-historias`) when the project wiki has it; otherwise the repo file at the `contract` path; otherwise `${CLAUDE_PLUGIN_ROOT}/references/story-contract.md`. The `context` skill says how to read it, under "For the other skills". If the rules file is missing or still has `TODO` markers, tell the dev which sections are empty and continue only with their "yes"; never fill them in yourself.
 5. Check `gh auth status`. If it fails, ask the dev to run `gh auth login` and stop.
 
 ## 1. Read the work item and decide

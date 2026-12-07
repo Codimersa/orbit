@@ -39,7 +39,7 @@ It can't read Azure Boards, so it leaves the project's states for `/ai-flow:setu
 - `.claude/ai-flow.json`: team configuration, committed. Project, states, dev tool and paths to the contract, rules and graph. Template: `references/config-example.json`.
 - `wiki` in `.claude/ai-flow.json`: the project wiki's name and the `/Ideas` and `/Epicas` paths. Empty name = no wiki; documents stay in `_bmad-output/`.
 - `.claude/ai-flow.local.json`: personal preference (`devTool`), not committed. Useful for comparing tools in the pilot.
-- `references/story-contract.md`: default story contract. The repo's version wins.
+- `references/story-contract.md`: default story contract. The one in force is the wiki page `wiki.contractPath` (default `/Contrato-de-historias`); without it, the repo's file; without that, this default.
 - `references/engineering-rules-template.md`: starting point for the repo's engineering rules; the team fills in the `TODO`s.
 - `hooks/guard.mjs`: hook that blocks the agent from moving a story to `ready` or `closed` (Tasks are allowed) and from writing `Fixes AB#` in commits or PRs, and tells it when the board didn't keep a state change. Active only in repos with `.claude/ai-flow.json`. Tests: `hooks/guard.test.mjs`.
 - `testCommand` in `.claude/ai-flow.json`: the command that runs the whole test suite. With it set, the guard blocks `gh pr create` until it has passed on the current code (any file change after the run means running it again). Empty = no gate.

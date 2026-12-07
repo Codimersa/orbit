@@ -201,3 +201,29 @@ test("the reference path can be changed in the configuration", async () => {
   const r = await pull({ config, out, api: fakeWiki({ "/Mapa": "x", "/Ideas": "c" }).api, today: "2026-12-04" });
   assert.ok(r.pages.some((p) => p.path === "/Mapa"));
 });
+
+// --- the story contract ---
+
+test("pull brings the story contract when the wiki has it, and the index lists it", async () => {
+  const out = mkdtempSync(join(tmpdir(), "wiki-pull-"));
+  const { api } = fakeWiki({ "/Contrato-de-historias": "# Contrato\n\nCada historia tiene criterios.\n", "/Ideas": "c" });
+  const r = await pull({ config: CONFIG, out, api, today: "2026-12-07" });
+  assert.deepEqual(r.contract, { path: "/Contrato-de-historias", file: "Contrato-de-historias.md" });
+  assert.ok(readFileSync(join(out, "Contrato-de-historias.md"), "utf8").endsWith("Cada historia tiene criterios.\n"));
+  assert.match(readFileSync(join(out, "INDEX.md"), "utf8"), /## Story contract[\s\S]*\[Contrato-de-historias\]\(Contrato-de-historias\.md\)/);
+});
+
+test("a wiki without the contract page isn't missing anything: the repo's or the plugin's contract is used", async () => {
+  const out = mkdtempSync(join(tmpdir(), "wiki-pull-"));
+  const r = await pull({ config: CONFIG, out, api: fakeWiki({ "/Ideas": "c" }).api, today: "2026-12-07" });
+  assert.equal(r.contract, null);
+  assert.equal(r.missing.includes("/Contrato-de-historias"), false);
+  assert.match(readFileSync(join(out, "INDEX.md"), "utf8"), /## Story contract[\s\S]*isn't in the wiki/);
+});
+
+test("the contract path can be changed in the configuration", async () => {
+  const out = mkdtempSync(join(tmpdir(), "wiki-pull-"));
+  const config = { ...CONFIG, wiki: { ...CONFIG.wiki, contractPath: "/Flujo/Contrato" } };
+  const r = await pull({ config, out, api: fakeWiki({ "/Flujo/Contrato": "x", "/Ideas": "c" }).api, today: "2026-12-07" });
+  assert.equal(r.contract.path, "/Flujo/Contrato");
+});

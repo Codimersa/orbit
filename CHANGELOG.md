@@ -10,6 +10,13 @@ Each release updates the version in `plugins/ai-flow/.claude-plugin/plugin.json`
 
 ## [Unreleased]
 
+## [1.18.0] - 2026-12-07
+
+The wiki copy was run against the real wiki into a scratch folder: 15 pages, and the contract reported as not there yet. Not run for real: publishing the contract from `setup`, and `create-epic`, `assign` and `take-task` reading it from the wiki.
+
+### Added
+- The story contract can live in the project wiki, at `wiki.contractPath` (default `/Contrato-de-historias`), so every repo of a project shares one and the PO reads it where they work. `create-epic`, `assign` and `take-task` use the wiki page when it exists, then the repo's `contract` file, then the plugin's default. `/ai-flow:setup lead` offers to publish the contract to the wiki (the repo's copy if there is one, otherwise the default) and never overwrites a page that exists. `/ai-flow:context` brings the page to the local copy and lists it in `INDEX.md`. Nothing changes for a repo that keeps its contract file and has no wiki page. The engineering rules stay in each repo.
+
 ## [1.17.0] - 2026-12-07
 
 The PO install was not run for real: the `claude plugin` commands it uses were checked to exist, not executed on a machine without BMAD.

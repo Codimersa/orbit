@@ -84,6 +84,7 @@ export function pageLink(config, wikiPath) {
 const roots = (config) => ({
   context: config.wiki.contextPath || "/Contexto",
   reference: config.wiki.referencePath || "/Referencia",
+  contract: config.wiki.contractPath || "/Contrato-de-historias",
   ideas: config.wiki.ideasPath || "/Ideas",
   epics: config.wiki.epicsPath || "/Epicas",
 });
@@ -98,6 +99,10 @@ export function renderIndex(config, pages, missing, today) {
   const context = pages.filter((p) => p.path === r.context || under(p.path, r.context));
   if (context.length) for (const p of context) out.push(`- ${link(p)}`);
   else out.push(`- The context page \`${r.context}\` doesn't exist in the wiki yet. \`/ai-flow:context write\` helps to write it.`);
+  out.push(``, `## Story contract`, ``);
+  const contract = pages.find((p) => p.path === r.contract);
+  if (contract) out.push(`- ${link(contract)} — what every story must have. This page is the contract in force.`);
+  else out.push(`- The contract \`${r.contract}\` isn't in the wiki: the repo's copy or the plugin's default is used.`);
   out.push(``, `## Reference (map of the code)`, ``);
   const ref = pages.filter((p) => p.path === r.reference || under(p.path, r.reference));
   if (!ref.length) out.push(`- There is no map of the code in the wiki yet (\`${r.reference}\`). \`/ai-flow:map\` makes it.`);
@@ -138,6 +143,9 @@ export async function pull({ config, out, api, today, statusOnly = false }) {
     if (tree) listed.push(...flatten(tree));
     else missing.push(root);
   }
+  // The story contract is one optional page: without it the repo's copy or the plugin's default applies.
+  const contractPage = await api(`${wikiUrl}/pages?path=${e(r.contract)}&recursionLevel=none&includeContent=false&${API}`);
+  if (contractPage) listed.push({ path: contractPage.path, gitItemPath: contractPage.gitItemPath });
 
   // The content id of every page file, in one call.
   const mapped = (wiki.mappedPath || "/").replace(/\/$/, "");
@@ -197,11 +205,13 @@ export async function pull({ config, out, api, today, statusOnly = false }) {
   writeFileSync(join(out, "INDEX.md"), renderIndex(config, stored, missing, today));
 
   const refRoot = stored.find((p) => p.path === r.reference);
+  const contractStored = stored.find((p) => p.path === r.contract);
   return {
     pulledAt: today,
     out,
     missing,
     failed,
+    contract: contractStored ? { path: r.contract, file: contractStored.file } : null,
     reference: refRoot ? { path: r.reference, commit: refRoot.refCommit || "" } : null,
     pages: pages.map(({ path, state }) => {
       const k = kept.find((x) => x.path === path);
