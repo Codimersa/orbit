@@ -1,6 +1,52 @@
 # Plugins de Claude Code de Codimersa
 
-Marketplace interno con el plugin **`ai-flow`**: el flujo de entrega asistido por IA. El PO/PM convierte una idea en historias de Azure Boards con BMAD; el dev implementa cada historia con TDD (Superpowers o Spec Kit) y abre el PR en GitHub; el PO prueba y cierra.
+Marketplace interno con el plugin **`ai-flow`**: el flujo de entrega asistido por IA.
+
+- **El PO o PM** guarda ideas en la Wiki, las convierte en historias de Azure Boards con BMAD y las libera a los devs.
+- **El dev** implementa cada historia con TDD (Superpowers o Spec Kit) y abre el PR en GitHub.
+- **El tech lead** prepara el repo y mantiene en la Wiki el mapa de lo que el sistema ya hace.
+- **El PO** prueba y cierra.
+
+La Wiki del proyecto guarda los documentos (contexto, mapa del código, ideas, épicas); Azure Boards guarda el trabajo (épicas, historias, tasks).
+
+## Inicio rápido
+
+**Todos, una vez** (unos cinco minutos). En Claude Code:
+
+```
+/plugin marketplace add Codimersa/ia-plugins
+/plugin install ai-flow@codimersa
+```
+
+Reinicia Claude Code, abre la carpeta del repo del proyecto y corre `/ai-flow:setup`. Te pregunta tu rol y te dice qué te falta. Los detalles están en [Instalación](#instalación-una-vez-por-persona).
+
+**Si eres PO o PM**
+
+| Paso | Comando | Qué pasa |
+|---|---|---|
+| 1 | `/ai-flow:context` | Trae lo que el proyecto ya sabe: contexto, mapa del código, ideas y épicas. |
+| 2 | `/ai-flow:idea Quiero que…` | Guarda tu idea en la Wiki, aunque esté a medias, con lo que falta definir. Se retoma con `/ai-flow:idea <título>`. |
+| 3 | `/ai-flow:create-epic <título de la idea>` | La convierte en PRD, diseño, arquitectura e historias. Apruebas cada etapa. Las historias quedan en Boards como borrador. |
+| 4 | `/ai-flow:assign <id> <persona>` | Libera la historia: la pasa a **To-Do** y se la asigna a un dev. |
+| 5 | *(en Boards)* | Cuando vuelve en **Ready for testing**, la pruebas y la pasas a **Done**. |
+
+**Si eres dev**
+
+| Paso | Comando | Qué pasa |
+|---|---|---|
+| 1 | `/ai-flow:take-task <id>` | Lee la historia, te propone el plan y espera tu aprobación. |
+| 2 | *(apruebas el plan)* | Crea las Tasks y la rama, implementa con TDD y abre el PR con `AB#<id>`. |
+| 3 | *(revisión y merge en GitHub)* | Una persona revisa y aprueba el PR. |
+| 4 | `/ai-flow:sync` | Pasa tus historias ya mergeadas a **Ready for testing** y avisa al PO. |
+
+**Si eres tech lead y vas a sumar un repo**
+
+| Paso | Comando | Qué pasa |
+|---|---|---|
+| 1 | `npx github:Codimersa/ia-plugins adopt .` (o `new <nombre>`) | Agrega los archivos del flujo al repo. Se corre en la terminal. |
+| 2 | `/ai-flow:setup lead` | Lee el tablero y la Wiki y completa la configuración del equipo. |
+| 3 | `/ai-flow:map` | Si el repo ya tiene código: lo analiza y escribe en la Wiki qué hace el sistema y qué no. |
+| 4 | `/ai-flow:context write` | Ayuda al PO a escribir la página de contexto del proyecto. |
 
 ## Instalación (una vez por persona)
 
@@ -89,37 +135,74 @@ En un repo que ya tiene código, corre después `/ai-flow:map`: analiza el códi
 
 Opciones: `npx github:Codimersa/ia-plugins help`.
 
-## Qué usa cada rol
+## Todos los comandos
 
-| Rol | Comando | Qué hace |
+**Todos**
+
+| Comando | Qué hace |
+|---|---|
+| `/ai-flow:setup [po\|dev\|lead]` | Pregunta tu rol y revisa solo lo que ese rol necesita en tu máquina. Ver [Decir tu rol](#2-decir-tu-rol). |
+| `/ai-flow:context [status\|write]` | Trae el contexto del proyecto desde la Wiki a una copia local de solo lectura (`.ai-flow/wiki/`): la página de contexto, el mapa del código, las ideas y los documentos de las épicas. Dice qué cambió desde la última vez y cuántos commits de atraso tiene el mapa. `status` solo compara; `write` ayuda a escribir la página de contexto. La copia necesita la sesión del Azure CLI; sin ella lee la Wiki directamente. La Wiki manda: nada se sincroniza de vuelta. |
+
+**PO / PM**
+
+| Comando | Qué hace |
+|---|---|
+| `/ai-flow:idea [título o texto]` | Guarda una idea en la Wiki aunque no esté terminada: lo que se sabe y una lista de lo que falta definir. La contrasta con el contexto y con el mapa del código, y te dice si algo de eso ya existe. Después la retomas, tú u otra persona; cuando no queda nada pendiente pasa a lista. No crea nada en Boards. |
+| `/ai-flow:create-epic <idea o página de la Wiki>` | Idea → PRD → diseño → arquitectura → historias, con tu aprobación en cada etapa. Parte del contexto y del mapa del código, y avisa si la idea sigue en borrador. Publica los documentos en la Wiki y las historias en Boards como borrador. |
+| `/ai-flow:assign <id> [persona]` | Libera una historia a los devs sin abrir Boards: la revisa contra el contrato, la pasa a **To-Do** y se la asigna a una persona, con tu "sí". Solo funciona en la máquina de quien configuró el rol PO; en cualquier otra el plugin lo bloquea. |
+| *(en Boards)* | También puedes pasar la historia a **To-Do** ahí. Al final la pruebas y la pasas a **Done**, y eso solo se hace en Boards. |
+
+**Dev**
+
+| Comando | Qué hace |
+|---|---|
+| `/ai-flow:take-task <id>` | Toma la historia, crea el plan (lo apruebas), las Tasks y la rama, implementa con TDD y abre el PR con `AB#<id>`. Crea una Task por criterio de aceptación. Se detiene si la historia está asignada a otra persona. |
+| `/ai-flow:take-task <id de un Bug>` | Igual que una historia, pero empieza por un test que reproduce el fallo. El Bug debe tener pasos para reproducir, resultado esperado y resultado actual. |
+| `/ai-flow:sync` | Después de un merge: busca tus historias y bugs en progreso cuyo PR ya está mergeado y los pasa todos a **Ready for testing**, con un comentario para el PO. |
+| `/ai-flow:check-docs` | Diagnostica si `AGENTS.md`, `CLAUDE.md`, `GEMINI.md` y el README siguen describiendo el proyecto como es hoy (comandos, rutas, versiones, estructura) y si no se contradicen entre sí. Muestra cada fallo con su evidencia y corrige solo lo que apruebes. Sirve en cualquier repo. |
+| `/ai-flow:setup dev spec-kit` o `dev superpowers` | Cambia la herramienta de desarrollo solo para ti. |
+
+**Tech lead**
+
+| Comando | Qué hace |
+|---|---|
+| `/ai-flow:setup lead` | Prepara el repo, una vez: crea `.claude/ai-flow.json`, BMAD, el check de GitHub, el contrato de historias y la plantilla de reglas. Dice qué falta. Con `/ai-flow:setup spec-kit` cambia la herramienta del equipo. |
+| `/ai-flow:map [status\|módulo]` | Analiza el código y escribe en la Wiki la **referencia del sistema** (`/Referencia`): qué hace hoy, por capacidad y estado; cómo está construido; datos e integraciones; y qué está a medias o no existe, cada cosa con su evidencia en el código. Se corre al adoptar un repo y después de cada épica; las siguientes veces solo actualiza lo que cambió. |
+| `/ai-flow:check-docs` | El mismo diagnóstico de documentos que usa el dev. |
+
+## Qué queda en la Wiki
+
+| Ruta | Qué es | Quién lo escribe |
 |---|---|---|
-| Todos (una vez por persona) | `/ai-flow:setup` | Pregunta tu rol y revisa solo lo que ese rol necesita en tu máquina. Ver [Decir tu rol](#2-decir-tu-rol). |
-| Tech lead (una vez por repo) | `/ai-flow:setup lead` | Además prepara el repo: crea `.claude/ai-flow.json`, BMAD, el check de GitHub, el contrato de historias y la plantilla de reglas. Dice qué falta. |
-| PO / PM | `/ai-flow:context` | Trae el contexto del proyecto desde la Wiki a una copia local de solo lectura: la página de contexto (glosario, restricciones, decisiones), las ideas y los documentos de las épicas. Dice qué cambió desde la última vez. La copia local necesita la sesión del Azure CLI (`az login --allow-no-subscriptions`); sin ella, lee la Wiki directamente y no guarda copia. Con `write` te ayuda a escribir la página de contexto. La Wiki manda; nada se sincroniza de vuelta. |
-| Tech lead | `/ai-flow:map` | Analiza el código y escribe en la Wiki la **referencia del sistema**: qué hace hoy (por capacidad y estado), cómo está construido, datos e integraciones, y qué está a medias o no existe, cada cosa con su evidencia en el código. Se corre al adoptar un repo y después de cada épica; las siguientes veces solo actualiza lo que cambió. Las ideas y las historias nuevas parten de ese mapa. |
-| PO / PM | `/ai-flow:idea [título]` | Guarda una idea en la Wiki aunque no esté terminada: lo que se sabe y una lista de lo que falta definir. Después la retomas, tú u otra persona, y cuando no queda nada pendiente pasa a lista para `create-epic`. No crea nada en Boards. |
-| PO / PM | `/ai-flow:create-epic <idea o página de la Wiki>` | Idea → PRD → diseño → arquitectura → historias, con tu aprobación en cada etapa. Publica los documentos en la Wiki y las historias en Boards como borrador. |
-| PO | `/ai-flow:assign <id> [persona]` | Libera una historia a los devs sin abrir Boards: la revisa contra el contrato, la pasa a **To-Do** y se la asigna a una persona, con tu "sí". Solo funciona en la máquina de quien configuró el rol PO (`/ai-flow:setup po`); en cualquier otra el candado lo bloquea. |
-| PO | *(en Boards)* | También puede pasar la historia a **To-Do** aquí. Al final la prueba y la pasa a **Done**, y eso solo se hace en Boards. Solo el PO hace estos dos pasos. |
-| Dev | `/ai-flow:take-task <id>` | Toma la historia, crea el plan (lo apruebas), las Tasks y la rama, implementa con TDD y abre el PR con `AB#<id>`. Crea una Task por criterio de aceptación. Después del merge, `/ai-flow:sync` la pasa a **Ready for testing**. |
-| Dev | `/ai-flow:take-task <id de un Bug>` | Igual que una historia, pero empieza por un test que reproduce el fallo. El Bug debe tener pasos para reproducir, resultado esperado y resultado actual. |
-| Dev | `/ai-flow:sync` | Después de un merge: busca tus historias y bugs en progreso cuyo PR ya está mergeado y los pasa todos a **Ready for testing**, con un comentario para el PO. |
-| Dev | `/ai-flow:setup dev spec-kit` o `dev superpowers` | Cambia la herramienta de desarrollo solo para ti. El tech lead la cambia con `/ai-flow:setup spec-kit`, que le pregunta si es para todo el equipo o solo para él. |
-| Dev o tech lead | `/ai-flow:check-docs` | Diagnostica si `AGENTS.md`, `CLAUDE.md`, `GEMINI.md` y el README siguen describiendo el proyecto como es hoy (comandos, rutas, versiones, estructura) y si no se contradicen entre sí. Muestra cada fallo con su evidencia y corrige solo lo que apruebes. Sirve en cualquier repo. |
+| `/Contexto` | Lo que no cambia de una épica a otra: para quién es el sistema, glosario, restricciones, decisiones tomadas, fuera de alcance. | El PO, con `/ai-flow:context write` |
+| `/Referencia` | El mapa del código: capacidades, arquitectura, datos e integraciones, pendientes y vacíos. Guarda el commit del que salió. | El tech lead, con `/ai-flow:map` |
+| `/Ideas` | Una página por idea, en estado **borrador** o **lista**. | El PO o PM, con `/ai-flow:idea` |
+| `/Epicas` | Los documentos aprobados de cada épica: PRD, diseño, arquitectura. | `/ai-flow:create-epic` |
+
+Las rutas se cambian en `wiki` dentro de `.claude/ai-flow.json`. Las historias no viven aquí: viven en Boards.
 
 ## El flujo
 
 ```mermaid
 flowchart TD
+    subgraph LEAD["Tech lead"]
+        S["/ai-flow:setup lead<br/>prepara el repo"]
+        MAP["/ai-flow:map<br/>Wiki: /Referencia"]
+    end
+
     subgraph PO["PO / PM"]
-        A["Escribe la idea<br/>Wiki: /Ideas"]
+        CTX["/ai-flow:context<br/>contexto, mapa, ideas, épicas"]
+        A["/ai-flow:idea<br/>Wiki: /Ideas (borrador)"]
+        A2{"¿Queda algo<br/>por definir?"}
         B["/ai-flow:create-epic<br/>BMAD: PRD, diseño, arquitectura, historias"]
         C{"¿Aprueba<br/>cada etapa?"}
         D["Documentos en Wiki: /Epicas<br/>Historias en Boards: Draft"]
         BUG["Reporta un Bug en Boards<br/>pasos, esperado, actual"]
         E{"¿Historia o bug<br/>listo?"}
+        AS["/ai-flow:assign o Boards<br/>To-Do + persona asignada"]
         N{"¿Pasa la prueba?"}
-        O(["Done"])
+        O(["Done (en Boards)"])
     end
 
     subgraph DEV["Dev"]
@@ -135,12 +218,16 @@ flowchart TD
         X["Blocked<br/>con comentario"]
     end
 
-    A --> B --> C
+    S --> MAP
+    MAP -. "lo leen" .-> CTX
+    CTX --> A --> A2
+    A2 -- "Sí: se retoma después" --> A
+    A2 -- "No: idea lista" --> B --> C
     C -- "No, corregir" --> B
     C -- "Sí" --> D --> E
     BUG --> E
     E -- "No, corregir en Boards" --> E
-    E -- "Sí: To-Do" --> F
+    E -- "Sí" --> AS --> F
     F -- "Historia" --> G
     F -- "Bug" --> R --> G
     G -- "No" --> F
@@ -151,6 +238,7 @@ flowchart TD
     K -- "Sí" --> L --> M --> N
     N -- "No: vuelve a In Progress" --> I
     N -- "Sí" --> O
+    L -. "después de cada épica" .-> MAP
 ```
 
 Los rombos son decisiones de una persona: nada avanza sin ellas. Solo el PO pasa una historia o un bug a **To-Do** (en Boards o con `/ai-flow:assign`) y a **Done** (en Boards). Un bug no pasa por BMAD: el PO lo reporta en Boards y sigue el mismo camino desde To-Do.
@@ -185,7 +273,7 @@ Luego reinicia Claude Code. Para ver la versión instalada: `/plugin`.
 
 - Cambios por PR, con revisión. Cada cambio se anota en [`CHANGELOG.md`](CHANGELOG.md) (primero bajo *Unreleased*).
 - Cada cambio sube la versión en `plugins/ai-flow/.claude-plugin/plugin.json`, en `.claude-plugin/marketplace.json` y en `package.json` (las tres iguales).
-- Valida antes de hacer merge: `claude plugin validate .` y `npm test` (pruebas del CLI y del hook de protección).
+- Valida antes de hacer merge: `claude plugin validate .` y `npm test` (pruebas del CLI, del hook de protección, del lanzador de Azure DevOps y del programa que baja la Wiki). Las pruebas no cubren el texto de las skills: un cambio ahí se prueba corriendo el comando en un repo de prueba.
 - Al publicar una versión: mueve *Unreleased* a la versión nueva en el CHANGELOG, haz commit y crea el tag `ai-flow-v<versión>`.
 - El grafo del código es opcional y usa Graphify (`uv tool install graphifyy`, cada dev en su máquina). Probado con Graphify 0.9.108: `take-task` y `create-epic` usan los comandos `update`, `extract --code-only`, `query`, `affected`, `explain` y `god-nodes`. Si alguno cambia en una versión nueva, hay que ajustar esas dos skills.
 - Las skills dependen de los nombres de los agentes de BMAD (`bmad-agent-po`, `bmad-agent-pm`, …) y de Superpowers. Probado con BMAD 7.1.0. Si actualizan BMAD, prueben `create-epic` antes de publicar.
