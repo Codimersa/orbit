@@ -346,6 +346,7 @@ function nextSteps(dryRun) {
     "Revisa los archivos nuevos y haz commit.",
     "Completa los TODO de docs/flow/engineering-rules.md con el equipo.",
     "Abre el repo en Claude Code, acepta instalar los plugins y corre /ai-flow:setup. Ese paso lee el tablero de Azure y completa el proyecto, los estados y la Wiki.",
+    "Si el repo ya tiene código, corre después /ai-flow:map: analiza el código y escribe en la Wiki la referencia de lo que el sistema ya hace y lo que no, para que las historias nuevas partan de ahí.",
   ];
 }
 

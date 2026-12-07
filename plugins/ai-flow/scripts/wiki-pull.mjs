@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Brings the project's wiki pages (context, ideas, epics) to a local, read-only copy.
+// Brings the project's wiki pages (context, code map, ideas, epics) to a local, read-only copy.
 //
 // Why a program and not the agent: an agent would have to read each page and type it out again,
 // which is slow and can silently shorten a long page; and the wiki's page list carries nothing
@@ -71,6 +71,11 @@ export function summary(content) {
   return "";
 }
 
+// The commit the code map was made from, written on its first page as: **Commit:** `abc1234`
+export function referenceCommit(content) {
+  return content.match(/\bcommit\b[^`\n]*`([0-9a-f]{7,40})`/i)?.[1] ?? "";
+}
+
 export function pageLink(config, wikiPath) {
   const e = encodeURIComponent;
   return `https://dev.azure.com/${e(config.organization)}/${e(config.project)}/_wiki/wikis/${e(config.wiki.name)}?pagePath=${e(wikiPath)}`;
@@ -78,6 +83,7 @@ export function pageLink(config, wikiPath) {
 
 const roots = (config) => ({
   context: config.wiki.contextPath || "/Contexto",
+  reference: config.wiki.referencePath || "/Referencia",
   ideas: config.wiki.ideasPath || "/Ideas",
   epics: config.wiki.epicsPath || "/Epicas",
 });
@@ -92,6 +98,13 @@ export function renderIndex(config, pages, missing, today) {
   const context = pages.filter((p) => p.path === r.context || under(p.path, r.context));
   if (context.length) for (const p of context) out.push(`- ${link(p)}`);
   else out.push(`- The context page \`${r.context}\` doesn't exist in the wiki yet. \`/ai-flow:context write\` helps to write it.`);
+  out.push(``, `## Reference (map of the code)`, ``);
+  const ref = pages.filter((p) => p.path === r.reference || under(p.path, r.reference));
+  if (!ref.length) out.push(`- There is no map of the code in the wiki yet (\`${r.reference}\`). \`/ai-flow:map\` makes it.`);
+  for (const p of ref) {
+    const root = p.path === r.reference;
+    out.push(`- ${link(p)}${root ? ` — made from commit \`${p.refCommit || "unknown"}\`` : ""}`);
+  }
   out.push(``, `## Ideas`, ``);
   const ideas = pages.filter((p) => under(p.path, r.ideas));
   if (!ideas.length) out.push(missing.includes(r.ideas) ? `- \`${r.ideas}\` doesn't exist in the wiki.` : `- None yet.`);
@@ -120,7 +133,7 @@ export async function pull({ config, out, api, today, statusOnly = false }) {
 
   const missing = [];
   let listed = [];
-  for (const root of [r.context, r.ideas, r.epics]) {
+  for (const root of [r.context, r.reference, r.ideas, r.epics]) {
     const tree = await api(`${wikiUrl}/pages?path=${e(root)}&recursionLevel=full&includeContent=false&${API}`);
     if (tree) listed.push(...flatten(tree));
     else missing.push(root);
@@ -165,7 +178,12 @@ export async function pull({ config, out, api, today, statusOnly = false }) {
         target,
         `<!-- Copy of the wiki page ${p.path}, brought on ${today}. Read only: change it in the wiki.\n     ${pageLink(config, p.path)} -->\n\n${content}`,
       );
-      kept.push({ ...p, pulledAt: today, ...(under(p.path, r.ideas) ? { ideaState: ideaState(content), summary: summary(content) } : {}) });
+      kept.push({
+        ...p,
+        pulledAt: today,
+        ...(under(p.path, r.ideas) ? { ideaState: ideaState(content), summary: summary(content) } : {}),
+        ...(p.path === r.reference ? { refCommit: referenceCommit(content) } : {}),
+      });
     } catch (error) {
       failed.push({ path: p.path, error: String(error.message || error) });
       // Keep the old copy and its old id, so the next run tries again.
@@ -178,11 +196,13 @@ export async function pull({ config, out, api, today, statusOnly = false }) {
   writeFileSync(indexFile, JSON.stringify({ pulledAt: today, wiki: config.wiki.name, missing, pages: stored }, null, 2) + "\n");
   writeFileSync(join(out, "INDEX.md"), renderIndex(config, stored, missing, today));
 
+  const refRoot = stored.find((p) => p.path === r.reference);
   return {
     pulledAt: today,
     out,
     missing,
     failed,
+    reference: refRoot ? { path: r.reference, commit: refRoot.refCommit || "" } : null,
     pages: pages.map(({ path, state }) => {
       const k = kept.find((x) => x.path === path);
       return { path, state: failed.some((f) => f.path === path) ? "failed" : state, ...(k?.ideaState !== undefined ? { ideaState: k.ideaState } : {}) };

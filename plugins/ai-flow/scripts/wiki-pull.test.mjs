@@ -125,7 +125,7 @@ test("pull writes every page with its header, the index, and reports what it did
   const out = mkdtempSync(join(tmpdir(), "wiki-pull-"));
   const { api } = fakeWiki({ "/Ideas": "carpeta", "/Ideas/A": "# A\n\n**Estado:** borrador\n\nTexto de A.\n", "/Epicas": "carpeta", "/Epicas/E": "# E\n", "/Epicas/E/PRD": "# PRD\n" });
   const r = await pull({ config: CONFIG, out, api, today: "2026-12-04" });
-  assert.deepEqual(r.missing, ["/Contexto"]);
+  assert.deepEqual(r.missing, ["/Contexto", "/Referencia"]);
   assert.deepEqual(r.pages.map((p) => [p.path, p.state]), [
     ["/Ideas", "new"],
     ["/Ideas/A", "new"],
@@ -172,4 +172,32 @@ test("a file someone left in the copy that the index doesn't know is never delet
   writeFileSync(join(out, "Ideas", "mine.md"), "notas");
   await pull({ config: CONFIG, out, api: fakeWiki({ "/Ideas": "c" }).api, today: "2026-12-04" });
   assert.equal(readFileSync(join(out, "Ideas", "mine.md"), "utf8"), "notas");
+});
+
+// --- the code map (reference pages) ---
+
+test("pull brings the reference pages too, and the index lists them with the commit they describe", async () => {
+  const out = mkdtempSync(join(tmpdir(), "wiki-pull-"));
+  const ref = "# Mapa\n\n**Commit:** `abc1234` (2026-12-01)\n\nQué hay en el código.\n";
+  const { api } = fakeWiki({ "/Referencia": ref, "/Referencia/Capacidades": "# Capacidades\n", "/Ideas": "c" });
+  const r = await pull({ config: CONFIG, out, api, today: "2026-12-04" });
+  assert.deepEqual(r.missing, ["/Contexto", "/Epicas"]);
+  assert.equal(r.reference.commit, "abc1234");
+  const md = readFileSync(join(out, "INDEX.md"), "utf8");
+  assert.match(md, /## Reference[\s\S]*\[Referencia\]\(Referencia\.md\)[\s\S]*abc1234[\s\S]*\[Capacidades\]\(Referencia\/Capacidades\.md\)/);
+});
+
+test("without reference pages the index says how to make the map, and it isn't an error", async () => {
+  const out = mkdtempSync(join(tmpdir(), "wiki-pull-"));
+  const r = await pull({ config: CONFIG, out, api: fakeWiki({ "/Ideas": "c" }).api, today: "2026-12-04" });
+  assert.ok(r.missing.includes("/Referencia"));
+  assert.equal(r.reference, null);
+  assert.match(readFileSync(join(out, "INDEX.md"), "utf8"), /## Reference[\s\S]*\/ai-flow:map/);
+});
+
+test("the reference path can be changed in the configuration", async () => {
+  const out = mkdtempSync(join(tmpdir(), "wiki-pull-"));
+  const config = { ...CONFIG, wiki: { ...CONFIG.wiki, referencePath: "/Mapa" } };
+  const r = await pull({ config, out, api: fakeWiki({ "/Mapa": "x", "/Ideas": "c" }).api, today: "2026-12-04" });
+  assert.ok(r.pages.some((p) => p.path === "/Mapa"));
 });

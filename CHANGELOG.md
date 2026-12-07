@@ -10,6 +10,19 @@ Each release updates the version in `plugins/ai-flow/.claude-plugin/plugin.json`
 
 ## [Unreleased]
 
+## [1.16.0] - 2026-12-07
+
+`map` was run once on the pilot repo (five functions), writing its pages to a scratch folder: 9 capabilities, and what the open stories ask for listed as missing. Not run yet: publishing the pages to the wiki, updating an existing map, a large repo, and the skill after its corrections.
+
+### Added
+- `/ai-flow:map`, for tech leads: analyzes the code of an existing repo and writes the project's reference in the wiki under `wiki.referencePath` (default `/Referencia`), in five pages: index, capabilities (for the PO, with a state per capability), architecture, data and integrations, and what is unfinished or missing. Every statement carries its evidence in the code, and "missing" comes only from unfinished code, from what the project's documents ask for, or from the tech lead. The index records the commit; later runs update only the areas that changed.
+- `wiki-pull.mjs` brings the reference pages too, and `INDEX.md` lists them with the commit they describe.
+
+### Changed
+- `idea`, `create-epic` and `take-task` read the map: an idea is told what already exists, the PRD and each story say what is new and what extends an existing capability.
+- `context` reports whether there is a map and how many commits behind the code it is.
+- `setup` (tech lead) and `codimersa-ia adopt` point to `/ai-flow:map` as the next step in a repo that already has code.
+
 ## [1.15.0] - 2026-12-04
 
 `wiki-pull.mjs` was run against a real project wiki on macOS (15 pages, exact copies, nothing fetched on the second run). `idea` and the first version of `context` were dry-run, read-only. Not run yet: publishing an idea or the context page, resuming an idea, the skills after their corrections, the program on Windows and Linux, and the mode without an Azure CLI session.

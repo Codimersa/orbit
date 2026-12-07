@@ -19,7 +19,7 @@ Talk to the user in their language (the team works in Spanish). The person is of
 ## 1. Prepare
 
 1. Read `.claude/ai-flow.json`. If it doesn't exist, run this plugin's `setup` skill and stop. If `wiki.name` is empty, say the project has no wiki configured, how to create one (*Overview → Wiki → Create project wiki*, then `/ai-flow:setup`), and stop.
-2. The paths: `wiki.contextPath` (default `/Contexto`), `wiki.ideasPath`, `wiki.epicsPath`. The local copy is the folder `.ai-flow/wiki/` at the repo root. Unless the argument is `status`, make sure `.ai-flow/` is in `.gitignore`: add it if it isn't, and say so in the report.
+2. The paths: `wiki.contextPath` (default `/Contexto`), `wiki.referencePath` (default `/Referencia`: the map of the code that `/ai-flow:map` writes), `wiki.ideasPath`, `wiki.epicsPath`. The local copy is the folder `.ai-flow/wiki/` at the repo root. Unless the argument is `status`, make sure `.ai-flow/` is in `.gitignore`: add it if it isn't, and say so in the report.
 3. `$ARGUMENTS`: empty = bring everything (step 2); `status` = step 2 with `--status`, change nothing; `write` = step 4.
 
 ## 2. Bring the pages
@@ -32,12 +32,12 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/wiki-pull.mjs"
 
 With `status`, add `--status`: it compares and reports, and writes nothing (don't touch `.gitignore` either).
 
-It reads `.claude/ai-flow.json`, uses the person's Azure CLI session, and prints a JSON report: `missing` (which of the three paths don't exist in the wiki), `failed`, and each page with its state: `new`, `changed`, `same`, or `gone` (deleted from the wiki, so its local file was removed). For ideas it adds `ideaState`: `borrador`, `lista`, another value as the page wrote it, or empty when the page has no state line.
+It reads `.claude/ai-flow.json`, uses the person's Azure CLI session, and prints a JSON report: `missing` (which of the four paths don't exist in the wiki), `reference` (the map of the code and the commit it was made from, or null), `failed`, and each page with its state: `new`, `changed`, `same`, or `gone` (deleted from the wiki, so its local file was removed). For ideas it adds `ideaState`: `borrador`, `lista`, another value as the page wrote it, or empty when the page has no state line.
 
 It writes, under `.ai-flow/wiki/`:
 
 - one file per page, at the wiki's own path (`/Ideas/Proveedores` → `Ideas/Proveedores.md`), with a first line saying it's a read-only copy and linking to the wiki page;
-- `INDEX.md`, where people and agents start: the context page, the ideas with their state and first line, the epics with their documents;
+- `INDEX.md`, where people and agents start: the context page, the map of the code, the ideas with their state and first line, the epics with their documents;
 - `index.json`, its own record of what it brought and when (`pulledAt`).
 
 Never write, fix or delete files in `.ai-flow/wiki/` yourself, and don't retype a page into it.
@@ -77,11 +77,12 @@ A short table: page, state (new, changed, same, gone), and for ideas whether the
 
 - Where the copy is (`.ai-flow/wiki/`, starting at `INDEX.md`) and that it's read only.
 - What the project is missing: no context page, ideas with no state or still in draft, an epic without a PRD page.
+- The map of the code: if `reference` is null and the repo has code, say there is no map and that `/ai-flow:map` makes it (a tech lead's job). If there is one, say how far behind the code it is: `git rev-list --count <reference.commit>..HEAD`; more than zero means the tech lead should run `/ai-flow:map` again.
 - What comes next: `/ai-flow:idea` to write or finish an idea, `/ai-flow:create-epic <idea>` to turn a finished one into stories.
 
 ## For the other skills
 
-`idea` and `create-epic` need the context page and the list of ideas and epics before they start. They get them like this:
+`idea`, `create-epic` and `map` need the context page, the map of the code and the list of ideas and epics before they start. They get them like this:
 
 1. If `.ai-flow/wiki/index.json` exists and its `pulledAt` is today, read the local copy: `INDEX.md` and the context page's file.
 2. Otherwise run step 2's program, quietly (one line: "bringing the project's context"). It takes seconds and fetches only what changed.

@@ -61,10 +61,11 @@ Let the person say everything they have, in their order, without interrupting wi
 Write the headings in the team's language (the example is in Spanish). Then:
 
 1. **Find the gaps.** What would the person who turns this into stories need that isn't here? Who asks for it, who uses it, how they'll know it worked, what happens in the unusual cases, what it depends on. Ask the three or four that matter most, in one batch. Each one they can't answer becomes a line of "Falta definir". A doubt the person stated themselves ("I don't know yet whether…") is the first line, with the options they named. "Who could answer" is a person or area they mentioned or the context page names; otherwise leave it out. An option or an answer you propose is written as "(sugerencia)" until they accept it.
-2. **Check it against the context.** If the idea contradicts a decision already made, falls in what the project left out of scope, or repeats an existing idea or epic, say so plainly and put it in "Relación con el proyecto". It doesn't block saving: the PO decides what to do with it.
-3. A section with nothing to say stays with "Por definir", and counts as pending.
-4. "Última revisión" carries the date and the person's name if you know it (they said it, or the Azure DevOps account shows it); don't ask for it, and leave the name out otherwise.
-5. The state is `borrador` while "Falta definir" has open lines or a section is empty; otherwise `lista`.
+2. **Check it against the map of the code**, if the context has one (the `map` skill, "For the other skills"): say what the system already does about this, what is started and unfinished, and what doesn't exist, and write it under "Relación con el proyecto" with the capability's name. An idea that asks for something that already exists is the most useful thing to tell the person before they go on.
+3. **Check it against the context.** If the idea contradicts a decision already made, falls in what the project left out of scope, or repeats an existing idea or epic, say so plainly and put it in "Relación con el proyecto". It doesn't block saving: the PO decides what to do with it.
+4. A section with nothing to say stays with "Por definir", and counts as pending.
+5. "Última revisión" carries the date and the person's name if you know it (they said it, or the Azure DevOps account shows it); don't ask for it, and leave the name out otherwise.
+6. The state is `borrador` while "Falta definir" has open lines or a section is empty; otherwise `lista`.
 
 Go to step 4.
 

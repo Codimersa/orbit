@@ -41,6 +41,8 @@ Muestra qué encontró (lenguaje, framework, comandos de pruebas, lint y build, 
 
 En los dos casos, el último paso es abrir el repo en Claude Code y correr `/ai-flow:setup`, que lee el tablero de Azure y completa el proyecto, los estados y la Wiki. El CLI no puede leer Azure.
 
+En un repo que ya tiene código, corre después `/ai-flow:map`: analiza el código y deja en la Wiki el mapa de lo que el sistema ya hace y lo que no. Ese análisis necesita leer y entender el código, por eso lo hace Claude Code y no el CLI.
+
 Opciones: `npx github:Codimersa/ia-plugins help`.
 
 ## Qué usa cada rol
@@ -50,6 +52,7 @@ Opciones: `npx github:Codimersa/ia-plugins help`.
 | Todos (una vez por persona) | `/ai-flow:setup` | Pregunta tu rol (PO/PM, dev o tech lead) y revisa solo lo que ese rol necesita en tu máquina, con el paso exacto para lo que falte. A un PO no le pide GitHub ni herramientas de desarrollo; a un dev no le pide BMAD. Recuerda el rol; se cambia con `/ai-flow:setup po`, `dev` o `lead`. |
 | Tech lead (una vez por repo) | `/ai-flow:setup lead` | Además prepara el repo: crea `.claude/ai-flow.json`, BMAD, el check de GitHub, el contrato de historias y la plantilla de reglas. Dice qué falta. |
 | PO / PM | `/ai-flow:context` | Trae el contexto del proyecto desde la Wiki a una copia local de solo lectura: la página de contexto (glosario, restricciones, decisiones), las ideas y los documentos de las épicas. Dice qué cambió desde la última vez. La copia local necesita la sesión del Azure CLI (`az login --allow-no-subscriptions`); sin ella, lee la Wiki directamente y no guarda copia. Con `write` te ayuda a escribir la página de contexto. La Wiki manda; nada se sincroniza de vuelta. |
+| Tech lead | `/ai-flow:map` | Analiza el código y escribe en la Wiki la **referencia del sistema**: qué hace hoy (por capacidad y estado), cómo está construido, datos e integraciones, y qué está a medias o no existe, cada cosa con su evidencia en el código. Se corre al adoptar un repo y después de cada épica; las siguientes veces solo actualiza lo que cambió. Las ideas y las historias nuevas parten de ese mapa. |
 | PO / PM | `/ai-flow:idea [título]` | Guarda una idea en la Wiki aunque no esté terminada: lo que se sabe y una lista de lo que falta definir. Después la retomas, tú u otra persona, y cuando no queda nada pendiente pasa a lista para `create-epic`. No crea nada en Boards. |
 | PO / PM | `/ai-flow:create-epic <idea o página de la Wiki>` | Idea → PRD → diseño → arquitectura → historias, con tu aprobación en cada etapa. Publica los documentos en la Wiki y las historias en Boards como borrador. |
 | PO | `/ai-flow:assign <id> [persona]` | Libera una historia a los devs sin abrir Boards: la revisa contra el contrato, la pasa a **To-Do** y se la asigna a una persona, con tu "sí". Solo funciona en la máquina de quien configuró el rol PO (`/ai-flow:setup po`); en cualquier otra el candado lo bloquea. |
