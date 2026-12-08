@@ -6,9 +6,23 @@ Changes to the `orbit` plugin (Orbit), called `ai-flow` until 1.18.2 and `orbita
 - **Minor**: new behavior that works with the existing config.
 - **Patch**: fixes and wording.
 
-Each release updates the version in `plugins/orbita/.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json` and `package.json` (all the same), adds an entry here and gets a git tag `orbit-v<version>` (`orbita-v<version>` in 2.x, `ai-flow-v<version>` up to 1.18.2).
+Each release updates the version in `plugins/orbit/.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json` and `package.json` (all the same), adds an entry here and gets a git tag `orbit-v<version>` (`orbita-v<version>` in 2.x, `ai-flow-v<version>` up to 1.18.2).
 
 ## [Unreleased]
+
+## [3.0.3] - 2026-12-08
+
+Documentation only: a shorter README. No change to the skills, the guard, the CLI or the configuration.
+
+Tested: `npm test` (114 tests, none new) and `claude plugin validate .`; every link in the README points to a file that exists. Not checked: how the README renders on GitHub.
+
+### Changed
+- README: shorter (305 → 114 lines) and by task: how the flow works, install, commands, adding a repo, the wiki, updating and troubleshooting. No behavior change.
+- The detail it had moved to its own files: the full flow diagram to `docs/flujo.md`, the steps for repos set up under an earlier name to `docs/migrar-a-orbit.md`, and the maintainer notes to `CONTRIBUTING.md`.
+- Plugin README: the note about the earlier names is now one pointer to `docs/migrar-a-orbit.md`.
+
+### Fixed
+- This file: the header named the plugin folder `plugins/orbita`, and the 3.0.0 entry showed the prefix change as `/orbit:…` → `/orbit:…` instead of `/orbita:…` → `/orbit:…`.
 
 ## [3.0.2] - 2026-12-08
 
@@ -29,7 +43,7 @@ Tested: `npm test` (113 tests, 1 new) and `claude plugin validate .`.
 
 ## [3.0.0] - 2026-12-08
 
-The plugin is now called **Orbit** (`orbit`), and gains `ub-mode` and a design system with `DESIGN.md`. Major version because the team must act: every command changes its prefix again (`/orbit:…` → `/orbit:…`) and each person installs the plugin under its new name. The marketplace repo keeps its name (`Codimersa/ia-plugins`).
+The plugin is now called **Orbit** (`orbit`), and gains `ub-mode` and a design system with `DESIGN.md`. Major version because the team must act: every command changes its prefix again (`/orbita:…` → `/orbit:…`) and each person installs the plugin under its new name. The marketplace repo keeps its name (`Codimersa/ia-plugins`).
 
 Tested: `npm test` (112 tests: 4 for the skeleton and the vendored skill, 5 for the `orbita` names) and `claude plugin validate .`. The skeleton was run through Google's lint (`npx @google/design.md lint`): it fails with 18 errors while values are `TODO`, and a copy with the values filled in passes. Not run for real yet: installing `orbit` on a machine that had `orbita`, the renaming step of `/orbit:setup`, `take-task` with `ub-mode` on a story, the quality tools on a repo, and `create-epic` defining a design system with a PO.
 

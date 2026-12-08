@@ -2,7 +2,7 @@
 
 *Organiza personas, agentes y herramientas alrededor de cada historia.*
 
-Claude Code plugin for Codimersa's AI-assisted delivery flow, called `ai-flow` until version 1.18.2 and `orbita` (Órbita) in versions 2.x. Repos and machines set up under the old names keep working; `/orbit:setup` renames their files. POs and PMs turn an idea into stories in Azure Boards with BMAD; devs implement each story with TDD and Uncle Bob's `ub-mode` discipline using Superpowers or Spec Kit, and open the pull request on GitHub. Interfaces follow the repo's `DESIGN.md`.
+Claude Code plugin for Codimersa's AI-assisted delivery flow. POs and PMs turn an idea into stories in Azure Boards with BMAD; devs implement each story with TDD and Uncle Bob's `ub-mode` discipline using Superpowers or Spec Kit, and open the pull request on GitHub. Interfaces follow the repo's `DESIGN.md`.
 
 ## Commands
 
@@ -53,3 +53,5 @@ It can't read Azure Boards, so it leaves the project's states for `/orbit:setup`
 - `references/orbit-checks.yml`: GitHub Actions check that requires `AB#<id>` and blocks closing keywords.
 
 Azure Boards and GitHub setup: see `docs/azure-boards-github-setup.md` in this marketplace repo.
+
+The plugin had other names before 3.0.0. Repos and machines set up then keep working, and `/orbit:setup` renames their files: see `docs/migrar-a-orbit.md` in this marketplace repo.
