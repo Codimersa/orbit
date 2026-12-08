@@ -1,11 +1,11 @@
 {
   "name": "@codimersa/ia-plugins",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "private": true,
-  "description": "Codimersa's Claude Code plugins and the codimersa-ia CLI that sets up a repo for the orbita plugin.",
+  "description": "Codimersa's Claude Code plugins and the codimersa-ia CLI that sets up a repo for the orbit plugin.",
   "type": "module",
   "bin": { "codimersa-ia": "cli/codimersa-ia.mjs" },
-  "files": ["cli", "plugins/orbita/references"],
-  "scripts": { "test": "node --test cli/*.test.mjs plugins/orbita/hooks/*.test.mjs plugins/orbita/mcp/*.test.mjs plugins/orbita/scripts/*.test.mjs" },
+  "files": ["cli", "plugins/orbit/references"],
+  "scripts": { "test": "node --test cli/*.test.mjs plugins/orbit/hooks/*.test.mjs plugins/orbit/mcp/*.test.mjs plugins/orbit/scripts/*.test.mjs plugins/orbit/references/*.test.mjs" },
   "engines": { "node": ">=20" }
 }

@@ -1,8 +1,8 @@
 # Azure Boards and GitHub setup for the AI flow
 
-What to configure so the `orbita` plugin works end to end, in order. Everything in Azure DevOps is done in the web UI: the Azure DevOps MCP server can't create projects or edit processes.
+What to configure so the `orbit` plugin works end to end, in order. Everything in Azure DevOps is done in the web UI: the Azure DevOps MCP server can't create projects or edit processes.
 
-The flow in one line: the PO/PM create stories with `/orbita:create-epic` → the PO moves them to **Ready** → a dev runs `/orbita:take-task <id>` → PR on GitHub → merge → **Pending Acceptance** → the PO validates and **closes**.
+The flow in one line: the PO/PM create stories with `/orbit:create-epic` → the PO moves them to **Ready** → a dev runs `/orbit:take-task <id>` → PR on GitHub → merge → **Pending Acceptance** → the PO validates and **closes**.
 
 ---
 
@@ -41,7 +41,7 @@ The flow in one line: the PO/PM create stories with `/orbita:create-epic` → th
 
    The sprint taskboard isn't customized: To Do → In Progress → Done (add Blocked if you created it on Task).
 7. **Features**: optional. If you only want Epic → story → Task, uncheck *Features* in *Team settings → Backlogs*; `create-epic` then hangs stories directly from the epic. Existing Feature 119 stays.
-8. **Config** (`.claude/orbita.json`): `"project": "Transformación Codimersa"`, `"workItemTypes": {"story": "Product Backlog Item", "task": "Task"}` and the state names in the table. `/orbita:setup` detects and confirms them.
+8. **Config** (`.claude/orbit.json`): `"project": "Transformación Codimersa"`, `"workItemTypes": {"story": "Product Backlog Item", "task": "Task"}` and the state names in the table. `/orbit:setup` detects and confirms them.
 
 Then continue from step 3 (if not done), 6 and Part 2.
 
@@ -69,7 +69,7 @@ Then continue from step 3 (if not done), 6 and Part 2.
 | Resolved | Resolved | **Hide** | Nobody |
 | Closed | Completed | Exists | PO only |
 
-Names must match `.claude/orbita.json` exactly. If you rename a state later, update the config too.
+Names must match `.claude/orbit.json` exactly. If you rename a state later, update the config too.
 
 ### 3. Product Owners group
 
@@ -128,13 +128,13 @@ For the last one, create the field under *User Story → New field* (rich text),
 | Require a pull request before merging | Nothing goes in without a PR. |
 | Required approvals: 1+ | The human PR approval (one of the flow's seven). |
 | Dismiss stale approvals on new commits | If the code changes, it needs approval again. |
-| Require status checks to pass | `orbita-checks`, tests, architecture rules and migrations. |
+| Require status checks to pass | `orbit-checks`, tests, architecture rules and migrations. |
 | Block force pushes | Protects history, including the TDD evidence in commits. |
 | CODEOWNERS (optional) | The tech lead reviews architecture or migration changes. |
 
 ### 9. GitHub Actions checks
 
-- **`orbita-checks`** (provided by the plugin: `/orbita:setup` copies it to `.github/workflows/orbita-checks.yml`): fails the PR if the title/description has no `AB#<id>`, or if closing keywords appear before `AB#` in the title, description or any commit.
+- **`orbit-checks`** (provided by the plugin: `/orbit:setup` copies it to `.github/workflows/orbit-checks.yml`): fails the PR if the title/description has no `AB#<id>`, or if closing keywords appear before `AB#` in the title, description or any commit.
 - **Tests, architecture rules and migrations**: depend on the stack; define them before the pilot. Without the architecture check, that rule is only documented.
 - **Test environment for the PO**: auto-deploy after merging to `main`, and post the URL to test on the PR or the work item.
 
@@ -146,11 +146,11 @@ Mark all of them as required status checks in the ruleset (step 8).
 
 | Who | Needs |
 |---|---|
-| Everyone | Claude Code (desktop app or terminal) and the `orbita` plugin, which ships the Azure DevOps MCP. Sign in with the **work** account the first time it's used. |
+| Everyone | Claude Code (desktop app or terminal) and the `orbit` plugin, which ships the Azure DevOps MCP. Sign in with the **work** account the first time it's used. |
 | PO / PM | BMAD (`bmad-core-tools`, `bmad-method`). Declared in the repo's `.claude/settings.json`, so Claude Code offers it on opening the repo. |
 | Devs | Superpowers or Spec Kit, `gh` authenticated (`gh auth login`), and `git config user.email` equal to their Azure DevOps account (`take-task` uses it to assign the story). |
 
-Finally, point the repo at the new project: in `.claude/orbita.json`, set `"project"` to the new project's name.
+Finally, point the repo at the new project: in `.claude/orbit.json`, set `"project"` to the new project's name.
 
 ---
 
@@ -162,5 +162,5 @@ Finally, point the repo at the new project: in `.claude/orbita.json`, set `"proj
 - **Entra accounts.** The MCP's interactive sign-in works with Entra work accounts; personal Microsoft accounts (MSA) may fail.
 - **Epics and Features don't change.** The new states are only for User Story (and Bug, if you decide so).
 - **PR links come from the GitHub app, not the MCP.** The MCP's PR-linking tools only work with Azure Repos. If the Azure Boards app isn't installed on a repo, its PRs won't show on the story.
-- **Test it before the pilot.** With an account outside `Product Owners`, try to close a story and to move one to Ready: both must fail. Open a PR with `Fixes AB#<id>`: `orbita-checks` must fail.
-- **Renaming states later** breaks the flow until `.claude/orbita.json` is updated. Decide the names once.
+- **Test it before the pilot.** With an account outside `Product Owners`, try to close a story and to move one to Ready: both must fail. Open a PR with `Fixes AB#<id>`: `orbit-checks` must fail.
+- **Renaming states later** breaks the flow until `.claude/orbit.json` is updated. Decide the names once.

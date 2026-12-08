@@ -1,14 +1,39 @@
 # Changelog
 
-Changes to the `orbita` plugin (Órbita), called `ai-flow` until 1.18.2. Entries before 2.0.0 use the old name, as it was then. Format based on [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/):
+Changes to the `orbit` plugin (Orbit), called `ai-flow` until 1.18.2 and `orbita` (Órbita) in 2.x. Entries before 3.0.0 use the name of their time. Format based on [Keep a Changelog](https://keepachangelog.com/); versions follow [SemVer](https://semver.org/):
 
 - **Major**: the team must change something (config keys, board states, commands).
 - **Minor**: new behavior that works with the existing config.
 - **Patch**: fixes and wording.
 
-Each release updates the version in `plugins/orbita/.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json` and `package.json` (all the same), adds an entry here and gets a git tag `orbita-v<version>` (`ai-flow-v<version>` up to 1.18.2).
+Each release updates the version in `plugins/orbita/.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json` and `package.json` (all the same), adds an entry here and gets a git tag `orbit-v<version>` (`orbita-v<version>` in 2.x, `ai-flow-v<version>` up to 1.18.2).
 
 ## [Unreleased]
+
+## [3.0.0] - 2026-12-08
+
+The plugin is now called **Orbit** (`orbit`), and gains `ub-mode` and a design system with `DESIGN.md`. Major version because the team must act: every command changes its prefix again (`/orbit:…` → `/orbit:…`) and each person installs the plugin under its new name. The marketplace repo keeps its name (`Codimersa/ia-plugins`).
+
+Tested: `npm test` (112 tests: 4 for the skeleton and the vendored skill, 5 for the `orbita` names) and `claude plugin validate .`. The skeleton was run through Google's lint (`npx @google/design.md lint`): it fails with 18 errors while values are `TODO`, and a copy with the values filled in passes. Not run for real yet: installing `orbit` on a machine that had `orbita`, the renaming step of `/orbit:setup`, `take-task` with `ub-mode` on a story, the quality tools on a repo, and `create-epic` defining a design system with a PO.
+
+### Changed
+- **Name:** `orbita` (Órbita) → `orbit` (Orbit). Commands `/orbit:<command>`; install with `/plugin install orbit@codimersa`.
+- **Files:** `.claude/orbita.json` → `.claude/orbit.json`, `.claude/orbita.local.json` → `.claude/orbit.local.json`, `~/.claude/orbita.user.json` → `~/.claude/orbit.user.json`, the local wiki copy `.orbita/` → `.orbit/`, the GitHub check `orbita-checks` → `orbit-checks`.
+- **Environment variables:** `ORBITA_ADO_AUTH`, `ORBITA_ADO_TENANT` → `ORBIT_ADO_AUTH`, `ORBIT_ADO_TENANT`.
+- **Boards tag** on new items: `orbit`. Plugin folder `plugins/orbita` → `plugins/orbit`; release tags `orbit-v<version>`.
+- Nothing breaks meanwhile: the guard, the wiki copy, the Azure DevOps launcher, the CLI and every skill read the `orbita` names (and still the `ai-flow` ones) when the new files aren't there; the newest name wins. `create-epic` looks for epics tagged `orbit`, `orbita` or `ai-flow`. `/orbit:setup` renames the old files from either name.
+
+### Added
+- **`/orbit:ub-mode`**: Uncle Bob's engineering principles ([unclebob/ub-mode](https://github.com/unclebob/ub-mode), MIT), vendored at commit `3da62bf` with its license. An "In Orbit" section adapts it to the flow: push the branch and open a PR instead of pushing to the main line, `AB#<id>` commits, the log goes in the PR description, cleanup only of what the session created, and work outside the story becomes a follow-up. The repo's engineering rules win over it; it wins over the dev tool's habits.
+- **`take-task` follows `ub-mode`** in every story, with Superpowers and with Spec Kit (subagents are told to load it too). Before the PR it runs `crapper`, `dryer` and `mutator` when installed and the language is supported, or reviews complexity, duplication and test strength by hand; the PR description gains "Quality" and "Log".
+- **`/orbit:setup dev`** offers to install those three tools in `~/.claude/orbit-tools/` (one "yes", only on the dev's machine), and says when the repo's language isn't supported.
+- **Design system with `DESIGN.md`** ([format by Google Labs](https://github.com/google-labs-code/design.md)): `references/DESIGN.md` is a skeleton with the format's ten sections, every value `TODO` and a guiding question per section. `/orbit:setup lead` offers it for repos with an interface.
+- **`create-epic`**: before the UI design stage, the designer agent works only with the design file's tokens and components; if the file is missing or has `TODO`, the first epic with an interface defines it with the PO, and adopting it becomes part of the epic's first story (this skill never commits).
+- **`take-task`** reads the design file for stories with an interface, uses only its values, lints it when the story changes it, and asks before going on when the design system isn't defined.
+
+### Changed (besides the name)
+- Story contract: the Design section also names the design file's components the story uses, and says when it adds or changes one.
+- `.metrics/` (the quality tools' reports) is added to `.gitignore` by `/orbit:setup lead` and by the `codimersa-ia` CLI.
 
 ## [2.0.0] - 2026-12-07
 

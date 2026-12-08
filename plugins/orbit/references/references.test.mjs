@@ -1,0 +1,47 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, existsSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const PLUGIN = join(HERE, "..");
+
+// The DESIGN.md format requires these sections, in this order, when present.
+const SECTIONS = ["Overview", "Colors", "Typography", "Layout", "Elevation & Depth", "Shapes",
+  "Motion & Micro-interaction", "Voice & Content Strategy", "Components", "Do's and Don'ts"];
+
+test("the DESIGN.md skeleton has every section of the format, in order", () => {
+  const md = readFileSync(join(HERE, "DESIGN.md"), "utf8");
+  const headings = [...md.matchAll(/^## (.+)$/gm)].map((m) => m[1].trim());
+  assert.deepEqual(headings, SECTIONS);
+});
+
+test("the DESIGN.md skeleton starts with front matter for version alpha and leaves every value to decide", () => {
+  const md = readFileSync(join(HERE, "DESIGN.md"), "utf8");
+  const front = md.match(/^---\n([\s\S]*?)\n---\n/);
+  assert.ok(front, "front matter");
+  assert.match(front[1], /^version: alpha$/m);
+  for (const key of ["colors:", "typography:", "rounded:", "spacing:", "components:"]) assert.match(front[1], new RegExp(`^${key}$`, "m"));
+  // An undecided color must stay "TODO" so the official lint fails until the team defines it.
+  assert.ok(/^  primary: "TODO"/m.test(front[1]));
+});
+
+test("ub-mode is vendored with its license and Orbit's precedences", () => {
+  const dir = join(PLUGIN, "skills", "ub-mode");
+  assert.ok(existsSync(join(dir, "LICENSE")));
+  assert.match(readFileSync(join(dir, "LICENSE"), "utf8"), /MIT License[\s\S]*Robert C\. Martin/);
+  const skill = readFileSync(join(dir, "SKILL.md"), "utf8");
+  assert.match(skill, /^---\nname: ub-mode\n/);
+  assert.match(skill, /github\.com\/unclebob\/ub-mode at commit [0-9a-f]{40}/);
+  assert.match(skill, /## In Orbit[\s\S]*Push to the main line at the end[\s\S]*pull request/);
+  // The upstream body follows, unchanged, after Orbit's section.
+  assert.ok(skill.indexOf("## In Orbit") < skill.indexOf("\n# ub-mode\n"));
+  assert.match(skill, /# First Make it Work[\s\S]*# Then Make it Right[\s\S]*# Practice/);
+});
+
+test("take-task loads ub-mode and reads the design system", () => {
+  const skill = readFileSync(join(PLUGIN, "skills", "take-task", "SKILL.md"), "utf8");
+  assert.match(skill, /Invoke this plugin's `ub-mode` skill/);
+  assert.match(skill, /`design` path in `\.claude\/orbit\.json`, default `DESIGN\.md`/);
+});

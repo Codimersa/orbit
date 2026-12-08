@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// codimersa-ia: set up a repo for the orbita plugin, without opening Claude Code.
+// codimersa-ia: set up a repo for the orbit plugin, without opening Claude Code.
 //
 //   codimersa-ia new <name>      create a new repo that is ready for the flow
 //   codimersa-ia adopt [path]    analyze an existing repo and add the flow to it
 //
-// No dependencies. Templates come from plugins/orbita/references, so the CLI and the plugin
+// No dependencies. Templates come from plugins/orbit/references, so the CLI and the plugin
 // never drift apart. It never overwrites a file that already exists unless --force is given.
 import { existsSync, readFileSync, writeFileSync, mkdirSync, readdirSync, statSync, realpathSync } from "node:fs";
 import { join, dirname, resolve, basename } from "node:path";
@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const REFS = join(HERE, "..", "plugins", "orbita", "references");
+const REFS = join(HERE, "..", "plugins", "orbit", "references");
 const MARKETPLACE_REPO = "Codimersa/ia-plugins";
 
 // ---------- small helpers ----------
@@ -78,7 +78,7 @@ export function analyze(dir) {
     baseBranch: "main",
     repository: "",
     existing: {
-      orbitaConfig: has(dir, ".claude", "orbita.json"),
+      orbitConfig: has(dir, ".claude", "orbit.json"),
       claudeSettings: has(dir, ".claude", "settings.json"),
       mcpAzure: false,
       bmad: has(dir, "_bmad"),
@@ -247,7 +247,7 @@ export function mergeSettings(existing, devTool) {
     bmad: s.extraKnownMarketplaces?.bmad ?? { source: { source: "github", repo: "bmad-code-org/bmad-plugins" } },
     codimersa: s.extraKnownMarketplaces?.codimersa ?? { source: { source: "github", repo: MARKETPLACE_REPO } },
   };
-  s.enabledPlugins = { ...s.enabledPlugins, "orbita@codimersa": true, "bmad-core-tools@bmad": true, "bmad-method@bmad": true };
+  s.enabledPlugins = { ...s.enabledPlugins, "orbit@codimersa": true, "bmad-core-tools@bmad": true, "bmad-method@bmad": true };
   if (devTool === "superpowers") s.enabledPlugins["superpowers@claude-plugins-official"] = true;
   return s;
 }
@@ -258,7 +258,7 @@ export function buildConfig(a, { project, devTool }) {
   c.repository = a.repository;
   c.baseBranch = a.baseBranch;
   c.devTool = devTool;
-  // The CLI can't read the board: /orbita:setup detects the real states, types and wiki.
+  // The CLI can't read the board: /orbit:setup detects the real states, types and wiki.
   c.workItemTypes = { story: "", bug: "", task: "Task" };
   c.states = {};
   c.taskStates = {};
@@ -281,16 +281,19 @@ export function plan(dir, a, opts) {
   const json = (o) => JSON.stringify(o, null, 2) + "\n";
 
   add(".claude/settings.json", json(mergeSettings(readJson(join(dir, ".claude", "settings.json")), opts.devTool)), { merge: true });
-  // A repo set up when the plugin was called ai-flow: don't give it a second configuration or a
-  // second check. /orbita:setup renames the old files.
-  const old = (rel, was) => has(dir, was) && !has(dir, rel) && items.push({ path: rel, action: "skip", why: `este repo todavía tiene ${was}: /orbita:setup lead lo renombra` });
-  old(".claude/orbita.json", ".claude/ai-flow.json") || add(".claude/orbita.json", json(buildConfig(a, opts)));
+  // A repo set up when the plugin was called orbita (2.x) or ai-flow: don't give it a second
+  // configuration or a second check. /orbit:setup renames the old files.
+  const old = (rel, ...was) => {
+    const found = was.find((w) => has(dir, w));
+    return Boolean(found) && !has(dir, rel) && items.push({ path: rel, action: "skip", why: `este repo todavía tiene ${found}: /orbit:setup lead lo renombra` });
+  };
+  old(".claude/orbit.json", ".claude/orbita.json", ".claude/ai-flow.json") || add(".claude/orbit.json", json(buildConfig(a, opts)));
   add("docs/flow/story-contract.md", read(join(REFS, "story-contract.md")));
   add("docs/flow/engineering-rules.md", buildRules(read(join(REFS, "engineering-rules-template.md")), a, today));
-  old(".github/workflows/orbita-checks.yml", ".github/workflows/ai-flow-checks.yml") || add(".github/workflows/orbita-checks.yml", read(join(REFS, "orbita-checks.yml")));
+  old(".github/workflows/orbit-checks.yml", ".github/workflows/orbita-checks.yml", ".github/workflows/ai-flow-checks.yml") || add(".github/workflows/orbit-checks.yml", read(join(REFS, "orbit-checks.yml")));
 
   const ignore = has(dir, ".gitignore") ? read(join(dir, ".gitignore")) : "";
-  const wanted = [".claude/orbita.local.json", ".claude/settings.local.json", "_bmad-output/", "graphify-out/", "docs/superpowers/", ".superpowers/", ".orbita/"].filter((l) => !ignore.split("\n").includes(l));
+  const wanted = [".claude/orbit.local.json", ".claude/settings.local.json", "_bmad-output/", "graphify-out/", "docs/superpowers/", ".superpowers/", ".orbit/", ".metrics/"].filter((l) => !ignore.split("\n").includes(l));
   if (wanted.length) add(".gitignore", (ignore && !ignore.endsWith("\n") ? ignore + "\n" : ignore) + wanted.join("\n") + "\n", { merge: true });
 
   // Keep BMAD's own scripts out of the code graph: they would bury the repo's code.
@@ -348,8 +351,8 @@ function nextSteps(dryRun) {
   return [
     "Revisa los archivos nuevos y haz commit.",
     "Completa los TODO de docs/flow/engineering-rules.md con el equipo.",
-    "Abre el repo en Claude Code, acepta instalar los plugins y corre /orbita:setup. Ese paso lee el tablero de Azure y completa el proyecto, los estados y la Wiki.",
-    "Si el repo ya tiene código, corre después /orbita:map: analiza el código y escribe en la Wiki la referencia de lo que el sistema ya hace y lo que no, para que las historias nuevas partan de ahí.",
+    "Abre el repo en Claude Code, acepta instalar los plugins y corre /orbit:setup. Ese paso lee el tablero de Azure y completa el proyecto, los estados y la Wiki.",
+    "Si el repo ya tiene código, corre después /orbit:map: analiza el código y escribe en la Wiki la referencia de lo que el sistema ya hace y lo que no, para que las historias nuevas partan de ahí.",
   ];
 }
 
@@ -379,7 +382,7 @@ function create(args) {
 
   mkdirSync(dir, { recursive: true });
   if (sh("git", ["init", "-b", "main"], dir) === null) fail("No pude iniciar git en la carpeta nueva.");
-  writeFileSync(join(dir, "README.md"), `# ${name}\n\nEste repo usa el flujo de entrega asistido por IA de Codimersa (plugin \`orbita\`).\n\n- Reglas de ingeniería: \`docs/flow/engineering-rules.md\`\n- Contrato de historias: \`docs/flow/story-contract.md\`\n`);
+  writeFileSync(join(dir, "README.md"), `# ${name}\n\nEste repo usa el flujo de entrega asistido por IA de Codimersa (plugin \`orbit\`).\n\n- Reglas de ingeniería: \`docs/flow/engineering-rules.md\`\n- Contrato de historias: \`docs/flow/story-contract.md\`\n`);
 
   const a = analyze(dir);
   if (github) a.repository = `${org}/${name}`;
@@ -398,7 +401,7 @@ function create(args) {
   if (github) say(pushed ? `  Repo privado creado y subido: https://github.com/${org}/${name}` : `  No pude crear ${org}/${name} en GitHub. Revisa tus permisos en la organización y créalo a mano.`);
   const steps = [];
   if (!github) steps.push(`Crea el repo en GitHub cuando quieras: gh repo create ${org}/${name} --private --source . --remote origin --push`);
-  steps.push(`Protege la rama main en GitHub: PR obligatorio, una aprobación y el check orbita-checks.`, ...nextSteps(false).slice(1));
+  steps.push(`Protege la rama main en GitHub: PR obligatorio, una aprobación y el check orbit-checks.`, ...nextSteps(false).slice(1));
   printList("Ojo con esto", warnings({ ...a, repository: pushed ? a.repository : "", existing: { ...a.existing, isGitRepo: true } }, dir).filter((w) => !w.includes("CODEOWNERS") && !w.includes("comando de pruebas")));
   printList("Siguientes pasos", steps);
 }
@@ -419,13 +422,13 @@ function fail(msg) {
   process.exit(1);
 }
 
-const HELP = `codimersa-ia: prepara un repo para el flujo orbita
+const HELP = `codimersa-ia: prepara un repo para el flujo orbit
 
   codimersa-ia new <nombre> [opciones]    Crea un repo nuevo, listo para el flujo
   codimersa-ia adopt [carpeta] [opciones] Analiza un repo que ya existe y le agrega el flujo
 
 Opciones de los dos comandos
-  --project "<nombre>"     Proyecto de Azure DevOps. Si no lo pasas, /orbita:setup lo pregunta.
+  --project "<nombre>"     Proyecto de Azure DevOps. Si no lo pasas, /orbit:setup lo pregunta.
   --dev-tool <herramienta> superpowers (por defecto) o spec-kit
 
 Solo para new
