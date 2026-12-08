@@ -10,6 +10,17 @@ Each release updates the version in `plugins/orbita/.claude-plugin/plugin.json`,
 
 ## [Unreleased]
 
+## [3.0.1] - 2026-12-08
+
+The marketplace repo was renamed on GitHub from `Codimersa/ia-plugins` to `Codimersa/orbita` (3.0.0 still named the old one). The marketplace keeps its name, `codimersa`, so `orbit@codimersa` doesn't change and marketplaces already added keep working through GitHub's redirect.
+
+Tested: `npm test` (113 tests, 1 new) and `claude plugin validate .`.
+
+### Changed
+- `/orbit:setup lead` writes `Codimersa/orbita` as the marketplace repo in `.claude/settings.json`, and its renaming step also updates a repo that still points to `Codimersa/ia-plugins`.
+- The `codimersa-ia` CLI does the same, and drops `orbita@codimersa` and `ai-flow@codimersa` from `enabledPlugins` when it adds `orbit@codimersa`. Run it with `npx github:Codimersa/orbita`.
+- README and plugin README: the repo's new name in the installation steps.
+
 ## [3.0.0] - 2026-12-08
 
 The plugin is now called **Orbit** (`orbit`), and gains `ub-mode` and a design system with `DESIGN.md`. Major version because the team must act: every command changes its prefix again (`/orbit:…` → `/orbit:…`) and each person installs the plugin under its new name. The marketplace repo keeps its name (`Codimersa/ia-plugins`).

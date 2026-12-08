@@ -13,7 +13,10 @@ import { execFileSync } from "node:child_process";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REFS = join(HERE, "..", "plugins", "orbit", "references");
-const MARKETPLACE_REPO = "Codimersa/ia-plugins";
+const MARKETPLACE_REPO = "Codimersa/orbita";
+// Earlier name of the marketplace repo (renamed on GitHub), and earlier names of the plugin.
+const OLD_MARKETPLACE_REPOS = ["Codimersa/ia-plugins"];
+const OLD_PLUGIN_KEYS = ["orbita@codimersa", "ai-flow@codimersa"];
 
 // ---------- small helpers ----------
 const read = (p) => readFileSync(p, "utf8");
@@ -247,7 +250,10 @@ export function mergeSettings(existing, devTool) {
     bmad: s.extraKnownMarketplaces?.bmad ?? { source: { source: "github", repo: "bmad-code-org/bmad-plugins" } },
     codimersa: s.extraKnownMarketplaces?.codimersa ?? { source: { source: "github", repo: MARKETPLACE_REPO } },
   };
+  const src = s.extraKnownMarketplaces.codimersa.source;
+  if (src?.source === "github" && OLD_MARKETPLACE_REPOS.includes(src.repo)) s.extraKnownMarketplaces.codimersa = { ...s.extraKnownMarketplaces.codimersa, source: { ...src, repo: MARKETPLACE_REPO } };
   s.enabledPlugins = { ...s.enabledPlugins, "orbit@codimersa": true, "bmad-core-tools@bmad": true, "bmad-method@bmad": true };
+  for (const k of OLD_PLUGIN_KEYS) delete s.enabledPlugins[k];
   if (devTool === "superpowers") s.enabledPlugins["superpowers@claude-plugins-official"] = true;
   return s;
 }

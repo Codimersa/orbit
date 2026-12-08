@@ -161,3 +161,16 @@ test("a repo set up when the plugin was called orbita doesn't get a second confi
   assert.equal(by(".github/workflows/orbit-checks.yml").action, "skip");
   assert.match(by(".github/workflows/orbit-checks.yml").why, /orbita-checks\.yml/);
 });
+
+test("mergeSettings moves the marketplace to the renamed repo and drops the plugin's old names", () => {
+  const s = mergeSettings({
+    extraKnownMarketplaces: { codimersa: { source: { source: "github", repo: "Codimersa/ia-plugins" } } },
+    enabledPlugins: { "orbita@codimersa": true, "ai-flow@codimersa": true, "other@x": true },
+  }, "spec-kit");
+  assert.deepEqual(s.extraKnownMarketplaces.codimersa, { source: { source: "github", repo: "Codimersa/orbita" } });
+  assert.equal(s.enabledPlugins["orbit@codimersa"], true);
+  assert.equal(s.enabledPlugins["orbita@codimersa"], undefined);
+  assert.equal(s.enabledPlugins["ai-flow@codimersa"], undefined);
+  assert.equal(s.enabledPlugins["other@x"], true);
+  assert.deepEqual(mergeSettings({}, "spec-kit").extraKnownMarketplaces.codimersa, { source: { source: "github", repo: "Codimersa/orbita" } });
+});
