@@ -10,6 +10,12 @@ Each release updates the version in `plugins/orbita/.claude-plugin/plugin.json`,
 
 ## [Unreleased]
 
+## [3.0.2] - 2026-12-08
+
+The marketplace repo was renamed again on GitHub, from `Codimersa/orbita` to `Codimersa/orbit`. Same changes as in 3.0.1, with the final name: setup, the CLI and the READMEs use `Codimersa/orbit`, and setup and the CLI move a repo's settings from either earlier name. The marketplace is still called `codimersa`.
+
+Tested: `npm test` (114 tests, 1 new) and `claude plugin validate .`.
+
 ## [3.0.1] - 2026-12-08
 
 The marketplace repo was renamed on GitHub from `Codimersa/ia-plugins` to `Codimersa/orbita` (3.0.0 still named the old one). The marketplace keeps its name, `codimersa`, so `orbit@codimersa` doesn't change and marketplaces already added keep working through GitHub's redirect.

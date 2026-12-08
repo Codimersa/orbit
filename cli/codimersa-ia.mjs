@@ -13,9 +13,9 @@ import { execFileSync } from "node:child_process";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REFS = join(HERE, "..", "plugins", "orbit", "references");
-const MARKETPLACE_REPO = "Codimersa/orbita";
-// Earlier name of the marketplace repo (renamed on GitHub), and earlier names of the plugin.
-const OLD_MARKETPLACE_REPOS = ["Codimersa/ia-plugins"];
+const MARKETPLACE_REPO = "Codimersa/orbit";
+// Earlier names of the marketplace repo (renamed on GitHub), and earlier names of the plugin.
+const OLD_MARKETPLACE_REPOS = ["Codimersa/orbita", "Codimersa/ia-plugins"];
 const OLD_PLUGIN_KEYS = ["orbita@codimersa", "ai-flow@codimersa"];
 
 // ---------- small helpers ----------

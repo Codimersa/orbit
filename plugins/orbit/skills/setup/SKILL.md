@@ -97,7 +97,7 @@ Each row's old name is `orbita` or `ai-flow`, whichever the repo has (`<old>` be
 | `.claude/<old>.local.json` and `.<old>/` in `.gitignore` | `.claude/orbit.local.json` and `.orbit/` | Edit the lines |
 | `.claude/<old>.local.json` (theirs, not committed) | `.claude/orbit.local.json` | Rename |
 | `.<old>/` (the local copy of the wiki) | `.orbit/` | Delete the old folder only with their "yes"; `/orbit:context` brings it again |
-| `"repo": "Codimersa/ia-plugins"` under `extraKnownMarketplaces.codimersa` in `.claude/settings.json` | `"repo": "Codimersa/orbita"` | Edit the value (the marketplace repo was renamed on GitHub; the old name only works through GitHub's redirect) |
+| `"repo": "Codimersa/ia-plugins"` or `"Codimersa/orbita"` under `extraKnownMarketplaces.codimersa` in `.claude/settings.json` | `"repo": "Codimersa/orbit"` | Edit the value (the marketplace repo was renamed on GitHub; the old name only works through GitHub's redirect) |
 
 Show the list of what will change and ask for one "yes" before touching the repo. Don't commit: the changes stay for the tech lead to review and open as a pull request. Then say the two things only they can do:
 
@@ -167,7 +167,7 @@ So that everyone who opens the repo gets the same plugins, create or complete `.
 {
   "extraKnownMarketplaces": {
     "bmad": { "source": { "source": "github", "repo": "bmad-code-org/bmad-plugins" } },
-    "codimersa": { "source": { "source": "github", "repo": "Codimersa/orbita" } }
+    "codimersa": { "source": { "source": "github", "repo": "Codimersa/orbit" } }
   },
   "enabledPlugins": {
     "orbit@codimersa": true,
@@ -179,7 +179,7 @@ So that everyone who opens the repo gets the same plugins, create or complete `.
 ```
 
 - Include `superpowers@...` only if `devTool` is `superpowers`.
-- Always include the `codimersa` marketplace and `orbit@codimersa`, even if this machine has the marketplace as a local folder: the repo's settings are for the whole team. The repo is private, so each person needs read access to `Codimersa/orbita`.
+- Always include the `codimersa` marketplace and `orbit@codimersa`, even if this machine has the marketplace as a local folder: the repo's settings are for the whole team. The repo is private, so each person needs read access to `Codimersa/orbit`.
 
 Also offer to add the flow's GitHub check: copy `${CLAUDE_PLUGIN_ROOT}/references/orbit-checks.yml` to `.github/workflows/orbit-checks.yml` if it doesn't exist.
 

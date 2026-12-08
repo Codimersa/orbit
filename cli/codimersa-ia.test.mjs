@@ -167,10 +167,15 @@ test("mergeSettings moves the marketplace to the renamed repo and drops the plug
     extraKnownMarketplaces: { codimersa: { source: { source: "github", repo: "Codimersa/ia-plugins" } } },
     enabledPlugins: { "orbita@codimersa": true, "ai-flow@codimersa": true, "other@x": true },
   }, "spec-kit");
-  assert.deepEqual(s.extraKnownMarketplaces.codimersa, { source: { source: "github", repo: "Codimersa/orbita" } });
+  assert.deepEqual(s.extraKnownMarketplaces.codimersa, { source: { source: "github", repo: "Codimersa/orbit" } });
   assert.equal(s.enabledPlugins["orbit@codimersa"], true);
   assert.equal(s.enabledPlugins["orbita@codimersa"], undefined);
   assert.equal(s.enabledPlugins["ai-flow@codimersa"], undefined);
   assert.equal(s.enabledPlugins["other@x"], true);
-  assert.deepEqual(mergeSettings({}, "spec-kit").extraKnownMarketplaces.codimersa, { source: { source: "github", repo: "Codimersa/orbita" } });
+  assert.deepEqual(mergeSettings({}, "spec-kit").extraKnownMarketplaces.codimersa, { source: { source: "github", repo: "Codimersa/orbit" } });
+});
+
+test("mergeSettings also moves a marketplace that points to Codimersa/orbita (3.0.1)", () => {
+  const s = mergeSettings({ extraKnownMarketplaces: { codimersa: { source: { source: "github", repo: "Codimersa/orbita" } } } }, "spec-kit");
+  assert.deepEqual(s.extraKnownMarketplaces.codimersa, { source: { source: "github", repo: "Codimersa/orbit" } });
 });

@@ -22,7 +22,7 @@ Claude Code plugin for Codimersa's AI-assisted delivery flow, called `ai-flow` u
 ## Installation
 
 ```
-/plugin marketplace add Codimersa/orbita
+/plugin marketplace add Codimersa/orbit
 /plugin install orbit@codimersa
 ```
 

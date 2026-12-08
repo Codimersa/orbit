@@ -16,7 +16,7 @@ La Wiki del proyecto guarda los documentos (contexto, mapa del código, ideas, �
 **Todos, una vez** (unos cinco minutos), en la app **Claude Desktop**:
 
 1. Abre Claude Desktop y entra a la pestaña **Code**.
-2. Ve a **Plugins → Add → Add marketplace** y escribe el repo de GitHub del marketplace: `Codimersa/orbita`.
+2. Ve a **Plugins → Add → Add marketplace** y escribe el repo de GitHub del marketplace: `Codimersa/orbit`.
 3. Dale **Sync** al marketplace.
 4. Cuando termine, en el plugin `orbit` elige **Add to this computer**.
 5. Abre un chat de Code en la carpeta del repo del proyecto y escribe:
@@ -43,7 +43,7 @@ Los comandos se escriben siempre **dentro de un chat de Code** en Claude Desktop
 
 | Paso | Comando | Qué pasa |
 |---|---|---|
-| 1 | `npx github:Codimersa/orbita adopt .` (o `new <nombre>`) | Agrega los archivos del flujo al repo. Se corre en la terminal. |
+| 1 | `npx github:Codimersa/orbit adopt .` (o `new <nombre>`) | Agrega los archivos del flujo al repo. Se corre en la terminal. |
 | 2 | `/orbit:setup lead` | Lee el tablero y la Wiki y completa la configuración del equipo. |
 | 3 | `/orbit:map` | Si el repo ya tiene código: lo analiza y escribe en la Wiki qué hace el sistema y qué no. |
 | 4 | `/orbit:context write` | Ayuda al PO a escribir la página de contexto del proyecto. |
@@ -63,7 +63,7 @@ Necesitas:
 En la app **Claude Desktop**:
 
 1. Entra a la pestaña **Code**.
-2. Ve a **Plugins → Add → Add marketplace** y escribe `Codimersa/orbita` (el repo de GitHub del marketplace).
+2. Ve a **Plugins → Add → Add marketplace** y escribe `Codimersa/orbit` (el repo de GitHub del marketplace).
 3. Dale **Sync**. Si responde "Repository not found", tu cuenta de GitHub no tiene acceso al repo o `gh` está con otra cuenta.
 4. Después del sync, en el plugin `orbit` elige **Add to this computer**.
 5. Abre un chat de Code y escribe:
@@ -72,7 +72,7 @@ En la app **Claude Desktop**:
    /plugin install orbit@codimersa
    ```
 
-Si usas Claude Code en la terminal, es lo mismo con dos comandos: `/plugin marketplace add Codimersa/orbita` y `/plugin install orbit@codimersa`; después reinicia Claude Code.
+Si usas Claude Code en la terminal, es lo mismo con dos comandos: `/plugin marketplace add Codimersa/orbit` y `/plugin install orbit@codimersa`; después reinicia Claude Code.
 
 Si el repo en el que trabajas ya fue preparado por el tech lead, Claude Code te ofrece instalar todo al abrirlo.
 
@@ -123,7 +123,7 @@ El CLI `codimersa-ia` prepara un repo sin abrir Claude Code. No hay que instalar
 **Repo nuevo**, con los archivos del flujo y el primer commit:
 
 ```
-npx github:Codimersa/orbita new servicio-pagos
+npx github:Codimersa/orbit new servicio-pagos
 ```
 
 Con `--github` crea además el repo privado en la organización y lo sube.
@@ -131,7 +131,7 @@ Con `--github` crea además el repo privado en la organización y lo sube.
 **Repo que ya existe.** Lo analiza y le agrega el flujo:
 
 ```
-npx github:Codimersa/orbita adopt . --dry-run
+npx github:Codimersa/orbit adopt . --dry-run
 ```
 
 Muestra qué encontró (lenguaje, framework, comandos de pruebas, lint y build, migraciones, CI, ADRs) y qué archivos escribiría. Sin `--dry-run` los escribe y deja las reglas de ingeniería con esos datos ya puestos; lo demás queda como `TODO` para el equipo. Nunca reemplaza un archivo que ya existe ni hace commit: los cambios quedan para que los revises.
@@ -140,7 +140,7 @@ En los dos casos, el último paso es abrir el repo en Claude Code y correr `/orb
 
 En un repo que ya tiene código, corre después `/orbit:map`: analiza el código y deja en la Wiki el mapa de lo que el sistema ya hace y lo que no. Ese análisis necesita leer y entender el código, por eso lo hace Claude Code y no el CLI.
 
-Opciones: `npx github:Codimersa/orbita help`.
+Opciones: `npx github:Codimersa/orbit help`.
 
 ## Todos los comandos
 
@@ -268,7 +268,7 @@ Luego reinicia Claude Code. Para ver la versión instalada: `/plugin`.
 
 ### Si venías de `orbita` o de `ai-flow`
 
-El plugin se llamó `ai-flow` hasta la versión 1.18.2 y `orbita` (Órbita) en las versiones 2.x. Desde la 3.0.0 se llama `orbit` (Orbit), y los comandos son `/orbit:…`. El repo del marketplace se llama `Codimersa/orbita` (antes `Codimersa/ia-plugins`; GitHub redirige el nombre viejo) y el marketplace sigue llamándose `codimersa`, así que los marketplaces ya agregados siguen funcionando. Hay que hacerlo una vez:
+El plugin se llamó `ai-flow` hasta la versión 1.18.2 y `orbita` (Órbita) en las versiones 2.x. Desde la 3.0.0 se llama `orbit` (Orbit), y los comandos son `/orbit:…`. El repo del marketplace se llama `Codimersa/orbit` (antes `Codimersa/ia-plugins` y, por unas horas, `Codimersa/orbita`; GitHub redirige los nombres viejos) y el marketplace sigue llamándose `codimersa`, así que los marketplaces ya agregados siguen funcionando. Hay que hacerlo una vez:
 
 1. **Cada persona**: actualiza el marketplace (arriba), instala el plugin con su nombre nuevo, `/plugin install orbit@codimersa`, quita el viejo (`orbita` o `ai-flow`) si sigue en la lista y reinicia. Luego corre `/orbit:setup`: renombra tu archivo de rol.
 2. **El tech lead, una vez por repo**: `/orbit:setup lead` renombra los archivos del repo (`.claude/orbita.json` o `.claude/ai-flow.json` → `.claude/orbit.json`, el check de GitHub y la entrada en `.claude/settings.json`) y deja los cambios para un PR.
