@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Brings the project's wiki pages (context, code map, ideas, epics) to a local, read-only copy.
+// Brings the project's wiki pages (context, code map, ideas, epics) to a local, read-only copy,
+// with the design files and images those pages link (the wiki's attachments).
 //
 // Why a program and not the agent: an agent would have to read each page and type it out again,
 // which is slow and can silently shorten a long page; and the wiki's page list carries nothing
@@ -16,11 +17,13 @@
 // Prints a JSON report. Exit codes: 0 done, 2 bad configuration, 3 no Azure CLI session, 1 other.
 import { readFileSync, writeFileSync, mkdirSync, rmSync, existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { join, dirname, resolve } from "node:path";
+import { join, dirname, resolve, extname } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const ADO_RESOURCE = "499b84ac-1321-427f-aa17-267ca6975798";
 const API = "api-version=7.1";
+// What is worth bringing from the wiki's attachments: screens, images and documents. No video or archives.
+const ATTACHED = [".html", ".htm", ".png", ".jpg", ".jpeg", ".gif", ".pdf"];
 
 // --- pure parts ---
 
@@ -76,6 +79,23 @@ export function referenceCommit(content) {
   return content.match(/\bcommit\b[^`\n]*`([0-9a-f]{7,40})`/i)?.[1] ?? "";
 }
 
+// The attached files a page links, as `](/.attachments/<name>)`. A name is a plain file name: one
+// that would leave the folder, or that a file system can't hold, is left out.
+export function attachmentNames(content) {
+  const names = [];
+  for (const m of content.matchAll(/\]\(\s*\/?\.attachments\/([^)\s]+)/g)) {
+    let name;
+    try {
+      name = decodeURIComponent(m[1]);
+    } catch {
+      continue;
+    }
+    if (name.startsWith(".") || /[\\/<>:"|?*\u0000-\u001f]/.test(name)) continue;
+    if (ATTACHED.includes(extname(name).toLowerCase()) && !names.includes(name)) names.push(name);
+  }
+  return names;
+}
+
 export function pageLink(config, wikiPath) {
   const e = encodeURIComponent;
   return `https://dev.azure.com/${e(config.organization)}/${e(config.project)}/_wiki/wikis/${e(config.wiki.name)}?pagePath=${e(wikiPath)}`;
@@ -121,13 +141,19 @@ export function renderIndex(config, pages, missing, today) {
     const docs = pages.filter((p) => under(p.path, e.path)).map((p) => `[${p.path.slice(e.path.length + 1)}](${href(p.file)})`);
     out.push(`- ${link(e)}${docs.length ? `: ${docs.join(", ")}` : ""}`);
   }
+  const attached = pages.flatMap((p) => (p.attachments || []).map((file) => ({ file, page: p.path })));
+  if (attached.length) {
+    out.push(``, `## Design files`, ``, "Screens and images the pages link as `/.attachments/<name>`. They are in `.attachments/`, next to this file.", ``);
+    for (const a of attached) out.push(`- [${a.file}](.attachments/${href(a.file)}) — linked from ${a.page}`);
+  }
   return out.join("\n") + "\n";
 }
 
 // --- the pull ---
 
-// `api(url)` returns the parsed JSON, or null for a page that doesn't exist.
-export async function pull({ config, out, api, today, statusOnly = false }) {
+// `api(url)` returns the parsed JSON, or null for a page that doesn't exist. `download(url)` returns
+// a file's bytes, or null when the wiki doesn't have it; without it no attached file is brought.
+export async function pull({ config, out, api, download, today, statusOnly = false }) {
   const e = encodeURIComponent;
   const base = `https://dev.azure.com/${e(config.organization)}/${e(config.project)}/_apis`;
   const wikiUrl = `${base}/wiki/wikis/${e(config.wiki.name)}`;
@@ -186,9 +212,11 @@ export async function pull({ config, out, api, today, statusOnly = false }) {
         target,
         `<!-- Copy of the wiki page ${p.path}, brought on ${today}. Read only: change it in the wiki.\n     ${pageLink(config, p.path)} -->\n\n${content}`,
       );
+      const attached = attachmentNames(content);
       kept.push({
         ...p,
         pulledAt: today,
+        ...(attached.length ? { attachments: attached } : {}),
         ...(under(p.path, r.ideas) ? { ideaState: ideaState(content), summary: summary(content) } : {}),
         ...(p.path === r.reference ? { refCommit: referenceCommit(content) } : {}),
       });
@@ -196,6 +224,26 @@ export async function pull({ config, out, api, today, statusOnly = false }) {
       failed.push({ path: p.path, error: String(error.message || error) });
       // Keep the old copy and its old id, so the next run tries again.
       if (known.has(p.path)) kept.push({ ...known.get(p.path), state: "failed" });
+    }
+  }
+
+  // An attached file never changes: a new version of a design goes up under a new name. So a file
+  // already in the copy is kept, and one that failed is tried again on the next run.
+  const attachments = [];
+  for (const name of download ? [...new Set(kept.flatMap((p) => p.attachments || []))] : []) {
+    const target = join(out, ".attachments", name);
+    if (existsSync(target)) {
+      attachments.push({ name, state: "same" });
+      continue;
+    }
+    try {
+      const bytes = await download(`${base}/git/repositories/${e(wiki.repositoryId)}/items?path=${e(`${mapped}/.attachments/${name}`)}&download=true&${API}`);
+      if (!bytes) throw new Error("not found in the wiki");
+      mkdirSync(dirname(target), { recursive: true });
+      writeFileSync(target, bytes);
+      attachments.push({ name, state: "new" });
+    } catch (error) {
+      attachments.push({ name, state: "failed", error: String(error.message || error) });
     }
   }
 
@@ -211,6 +259,7 @@ export async function pull({ config, out, api, today, statusOnly = false }) {
     out,
     missing,
     failed,
+    attachments,
     contract: contractStored ? { path: r.contract, file: contractStored.file } : null,
     reference: refRoot ? { path: r.reference, commit: refRoot.refCommit || "" } : null,
     pages: pages.map(({ path, state }) => {
@@ -234,7 +283,7 @@ export function readConfig(repo) {
 // --- command line ---
 
 // The token stays in this process's memory: it is never printed or written to disk.
-function azToken() {
+export function azToken() {
   const windows = process.platform === "win32";
   const args = ["account", "get-access-token", "--resource", ADO_RESOURCE, "--query", "accessToken", "--output", "tsv"];
   const tenant = (process.env.ORBIT_ADO_TENANT || process.env.ORBITA_ADO_TENANT || process.env.AI_FLOW_ADO_TENANT || "").trim();
@@ -271,10 +320,19 @@ async function main() {
     return res.json();
   };
 
+  const download = async (url) => {
+    const res = await fetch(url, { headers: { Authorization: `Bearer ${token}`, Accept: "application/octet-stream" } });
+    if (res.status === 404) return null;
+    // 203 is a sign-in page, not the file.
+    if (!res.ok || res.status === 203) throw new Error(`Azure DevOps answered ${res.status} for ${new URL(url).pathname}`);
+    return Buffer.from(await res.arrayBuffer());
+  };
+
   const report = await pull({
     config,
     out: resolve(opt("--out") || join(repo, ".orbit", "wiki")),
     api,
+    download,
     today: new Date().toISOString().slice(0, 10),
     statusOnly: argv.includes("--status"),
   });

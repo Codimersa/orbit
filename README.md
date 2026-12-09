@@ -2,7 +2,7 @@
 
 *Organiza personas, agentes y herramientas alrededor de cada historia.*
 
-Orbit es el plugin de Claude Code de Codimersa para entregar software con ayuda de IA: lleva una idea hasta historias en Azure Boards, y cada historia hasta un pull request en GitHub. Las decisiones siguen siendo de personas. Este repo es el marketplace interno que lo publica.
+Orbit es el plugin de Claude Code de Codimersa para entregar software con ayuda de IA: lleva una idea hasta historias en Azure Boards, y cada historia hasta un pull request en GitHub. Las decisiones siguen siendo de personas. Este repo es el marketplace que lo publica.
 
 ## Cómo funciona
 
@@ -26,21 +26,45 @@ Necesitas:
 
 - [Claude Desktop](https://claude.com/download), que trae Claude Code en la pestaña **Code**. También sirve Claude Code en la terminal.
 - Node 20 o más. Funciona en macOS, Windows y Linux.
-- `gh auth login` hecho con una cuenta de GitHub que pueda leer este repo. El repo es privado: sin eso verás "Repository not found".
+- Solo si abres pull requests (dev o tech lead): `gh auth login` con tu cuenta de trabajo de GitHub. Para instalar no hace falta: este repo es público.
 
-Pasos, en Claude Desktop:
+**La forma corta.** Abre un chat de **Code** en la carpeta del repo del proyecto y pega este prompt. Claude instala el plugin y te deja a un paso de `/orbit:setup`:
+
+```text
+Instala Orbit, el plugin de Claude Code de Codimersa, en esta computadora.
+Dime en una línea el resultado de cada paso:
+
+1. Revisa que haya Node 20 o más con `node --version`.
+2. Agrega el marketplace con `claude plugin marketplace add Codimersa/orbit`.
+   Si ya estaba, actualízalo con `claude plugin marketplace update codimersa`.
+3. Instala el plugin con `claude plugin install orbit@codimersa`.
+4. Confirma con `claude plugin list` que `orbit@codimersa` quedó instalado
+   y habilitado, y dime la versión.
+
+Reglas:
+- Si un paso falla, muéstrame el mensaje y detente. No busques otra forma.
+- Si falta iniciar sesión en algo, dame el comando exacto y espera a que
+  yo lo corra. No inicies sesión por mí.
+- No cambies archivos de este repo ni hagas commits.
+
+Al terminar, recuérdame reiniciar Claude Code y escribir `/orbit:setup`.
+```
+
+Después reinicia Claude Code y escribe `/orbit:setup`. Te pregunta tu rol (PO/PM, dev o tech lead), revisa solo lo que ese rol necesita y te da el paso exacto para lo que falte.
+
+**A mano**, si el prompt se detiene porque no encuentra el comando `claude`. En Claude Desktop:
 
 1. En la pestaña **Code**, ve a **Plugins → Add → Add marketplace**, escribe `Codimersa/orbit` y dale **Sync**.
 2. En el plugin `orbit` elige **Add to this computer**.
 3. Abre un chat de Code en la carpeta del repo del proyecto y escribe `/plugin install orbit@codimersa`.
-4. En ese chat corre `/orbit:setup`. Te pregunta tu rol (PO/PM, dev o tech lead), revisa solo lo que ese rol necesita y te da el paso exacto para lo que falte.
+4. En ese chat corre `/orbit:setup`.
 
 En la terminal son dos comandos, `/plugin marketplace add Codimersa/orbit` y `/plugin install orbit@codimersa`, y reiniciar Claude Code.
 
 Conviene saber:
 
 - Los comandos se escriben en un chat de **Code**, no en un chat normal.
-- La primera vez que Orbit usa Azure DevOps abre el navegador: entra con tu cuenta **de trabajo** de Microsoft. Para que no lo pida en cada arranque, instala el [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli) y corre una vez `az login --allow-no-subscriptions`.
+- La primera vez que Orbit usa Azure DevOps abre el navegador: entra con tu cuenta **de trabajo** de Microsoft. Para que no lo pida en cada arranque, instala el [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli) y corre una vez `az login --allow-no-subscriptions`. Esa sesión es también la que sube y baja las pantallas de diseño.
 - El rol se pregunta una sola vez. Se cambia con `/orbit:setup po`, `dev` o `lead`.
 - Si el tech lead ya preparó el repo, Claude Code te ofrece instalar el plugin al abrirlo.
 
@@ -51,7 +75,7 @@ Conviene saber:
 | `/orbit:setup [po\|dev\|lead]` | Todos | Revisa tu máquina según tu rol y dice qué falta. Con `lead`, además prepara el repo. |
 | `/orbit:context [status\|write]` | Todos | Trae de la Wiki lo que el proyecto ya sabe: contexto, mapa del código, ideas y épicas. Con `write` ayuda a escribir la página de contexto. |
 | `/orbit:idea [título o texto]` | PO / PM | Guarda una idea en la Wiki, o retoma una que quedó en borrador. No crea nada en Boards. |
-| `/orbit:create-epic <idea>` | PO / PM | Idea → PRD → diseño → arquitectura → historias. Publica los documentos en la Wiki y las historias en Boards, como borrador. |
+| `/orbit:create-epic <idea>` | PO / PM | Idea → PRD → diseño → arquitectura → historias. Publica los documentos y las pantallas del diseño en la Wiki, y las historias en Boards, como borrador. |
 | `/orbit:assign <id> [persona]` | PO | Revisa la historia contra el contrato, la pasa a **To-Do** y la asigna. Solo funciona en la máquina del PO. |
 | `/orbit:take-task <id>` | Dev | Toma una historia o un bug: plan, Tasks, rama, TDD y PR con `AB#<id>`. Un bug empieza por un test que reproduce el fallo. |
 | `/orbit:sync` | Dev | Pasa tus historias y bugs ya mergeados a **Ready for testing**, con un comentario para el PO. |
@@ -82,7 +106,7 @@ El tablero y GitHub se configuran una vez por proyecto: [docs/azure-boards-githu
 | `/Contrato-de-historias` | Lo que toda historia debe tener para que un dev la tome. | El tech lead, con `/orbit:setup lead` |
 | `/Referencia` | El mapa del código: qué hace el sistema y qué falta. | El tech lead, con `/orbit:map` |
 | `/Ideas` | Una página por idea, en borrador o lista. | El PO o PM, con `/orbit:idea` |
-| `/Epicas` | El PRD, el diseño y la arquitectura aprobados de cada épica. | `/orbit:create-epic` |
+| `/Epicas` | El PRD, el diseño y la arquitectura aprobados de cada épica. Las pantallas del diseño (HTML) van adjuntas a la página de diseño, con una captura de cada una. | `/orbit:create-epic` |
 
 Las rutas se cambian en `wiki`, dentro de `.claude/orbit.json`. Las reglas de ingeniería no van en la Wiki: viven en cada repo.
 
@@ -97,13 +121,14 @@ Qué cambió en cada versión: [CHANGELOG.md](CHANGELOG.md). Si tenías instalad
 | Síntoma | Qué hacer |
 |---|---|
 | No aparece `/orbit:…` | Revisa en `/plugin` que el plugin esté instalado y habilitado, y reinicia. |
-| "Repository not found" | `gh` está con otra cuenta. Cambia con `gh auth switch --user <cuenta de trabajo>`. |
+| "Repository not found" en el repo del proyecto | `gh` está con otra cuenta. Cambia con `gh auth switch --user <cuenta de trabajo>`. |
 | Azure DevOps no responde o pide permisos | Reinicia Claude Code y entra con tu cuenta de trabajo de Microsoft. |
 | "El estado X no existe" al mover una historia | El tablero cambió. Corre `/orbit:setup` para detectar los estados otra vez. |
 | Claude dice "orbit guard: …" y no hace el cambio | Es intencional: mira las tres reglas en [Comandos](#comandos). El mensaje dice cuál aplica. |
 | Boards rechaza pasar a To-Do o a Done | Es intencional: solo el grupo `Product Owners` puede. |
 | `/orbit:assign` dice que es cosa del PO | Solo funciona donde el PO corrió `/orbit:setup po`. |
 | El setup pide cosas que no son de tu rol | Tienes guardado otro rol. Cámbialo con `/orbit:setup po`, `dev` o `lead`. |
+| Las pantallas del diseño no llegaron a la Wiki, o el dev no las ve | Falta la sesión del Azure CLI en esa máquina. Corre `az login --allow-no-subscriptions` y repite el comando. |
 | Falla el check `orbit-checks` en el PR | Falta `AB#<id>` en el título o la descripción, o hay un `Fixes AB#`. |
 
 ## Más detalle

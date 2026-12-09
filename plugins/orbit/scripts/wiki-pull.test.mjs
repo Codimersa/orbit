@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync, existsSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { flatten, localFile, classify, ideaState, summary, pageLink, renderIndex, pull, readConfig } from "./wiki-pull.mjs";
+import { flatten, localFile, classify, ideaState, summary, pageLink, renderIndex, pull, readConfig, attachmentNames } from "./wiki-pull.mjs";
 
 const CONFIG = {
   organization: "codimersa",
@@ -248,4 +248,82 @@ test("readConfig takes .claude/orbita.json (2.x) before .claude/ai-flow.json, an
   assert.equal(readConfig(repo).project, "old");
   writeFileSync(join(repo, ".claude", "orbit.json"), JSON.stringify({ project: "new" }));
   assert.equal(readConfig(repo).project, "new");
+});
+
+// --- attachments: the design files and images a page links ---
+
+// `files` is what the wiki's attachments folder holds: name -> content, or an Error to fail with.
+function wikiWithFiles(pages, files) {
+  const wiki = fakeWiki(pages);
+  const downloads = [];
+  const download = async (url) => {
+    const name = new URL(url).searchParams.get("path").replace("/.attachments/", "");
+    downloads.push(name);
+    if (files[name] instanceof Error) throw files[name];
+    return name in files ? Buffer.from(files[name]) : null;
+  };
+  return { api: wiki.api, download, downloads };
+}
+const DESIGN = "# Diseño\n\n![correo](/.attachments/e-correo-1a2b3c4d.png)\n\n[correo.html](/.attachments/e-correo-1a2b3c4d.html)\n";
+const EPIC_PAGES = { "/Epicas": "c", "/Epicas/E": "# E\n", "/Epicas/E/Diseno UX": DESIGN };
+const EPIC_FILES = { "e-correo-1a2b3c4d.png": "PNG", "e-correo-1a2b3c4d.html": "<h1>Correo</h1>" };
+
+test("attachmentNames reads the attached files a page links, decoded and without repeats", () => {
+  const page = "![a](/.attachments/a%20b.png =500x)\n[x](/.attachments/x-1.html) y otra vez [x](/.attachments/x-1.html)\n[p](.attachments/p.pdf)";
+  assert.deepEqual(attachmentNames(page), ["a b.png", "x-1.html", "p.pdf"]);
+  assert.deepEqual(attachmentNames("# Sin adjuntos\n[otra](/Ideas/A)"), []);
+});
+
+test("attachmentNames ignores a link that would leave the folder, and files that aren't design material", () => {
+  const page = "[a](/.attachments/../../secreto.html) [b](/.attachments/..%2F..%2Fsecreto.html) [c](/.attachments/video.mp4) [d](/.attachments/datos.zip) [e](/.attachments/.oculto.html) [f](/.attachments/mal%ZZ.png)";
+  assert.deepEqual(attachmentNames(page), []);
+});
+
+test("pull brings the design files a page links, next to the pages, and the index lists them", async () => {
+  const out = mkdtempSync(join(tmpdir(), "wiki-pull-"));
+  const wiki = wikiWithFiles(EPIC_PAGES, EPIC_FILES);
+  const r = await pull({ config: CONFIG, out, ...wiki, today: "2026-12-08" });
+  assert.equal(readFileSync(join(out, ".attachments", "e-correo-1a2b3c4d.html"), "utf8"), "<h1>Correo</h1>");
+  assert.equal(readFileSync(join(out, ".attachments", "e-correo-1a2b3c4d.png"), "utf8"), "PNG");
+  assert.deepEqual(r.attachments, [
+    { name: "e-correo-1a2b3c4d.png", state: "new" },
+    { name: "e-correo-1a2b3c4d.html", state: "new" },
+  ]);
+  assert.match(readFileSync(join(out, "INDEX.md"), "utf8"), /## Design files[\s\S]*\[e-correo-1a2b3c4d\.html\]\(\.attachments\/e-correo-1a2b3c4d\.html\).*\/Epicas\/E\/Diseno UX/);
+});
+
+test("a second pull doesn't download a file it already has, and brings back one that was deleted", async () => {
+  const out = mkdtempSync(join(tmpdir(), "wiki-pull-"));
+  const wiki = wikiWithFiles(EPIC_PAGES, EPIC_FILES);
+  await pull({ config: CONFIG, out, ...wiki, today: "2026-12-08" });
+  const again = await pull({ config: CONFIG, out, ...wiki, today: "2026-12-09" });
+  assert.equal(wiki.downloads.length, 2);
+  assert.deepEqual(again.attachments.map((a) => a.state), ["same", "same"]);
+  rmSync(join(out, ".attachments", "e-correo-1a2b3c4d.html"));
+  const third = await pull({ config: CONFIG, out, ...wiki, today: "2026-12-10" });
+  assert.deepEqual(wiki.downloads.slice(2), ["e-correo-1a2b3c4d.html"]);
+  assert.deepEqual(third.attachments.map((a) => a.state), ["same", "new"]);
+});
+
+test("a design file that can't be downloaded is reported, the pages are still brought, and the next pull tries again", async () => {
+  const out = mkdtempSync(join(tmpdir(), "wiki-pull-"));
+  const files = { "e-correo-1a2b3c4d.png": new Error("Azure DevOps answered 500") };
+  const wiki = wikiWithFiles(EPIC_PAGES, files);
+  const r = await pull({ config: CONFIG, out, ...wiki, today: "2026-12-08" });
+  assert.deepEqual(r.attachments, [
+    { name: "e-correo-1a2b3c4d.png", state: "failed", error: "Azure DevOps answered 500" },
+    { name: "e-correo-1a2b3c4d.html", state: "failed", error: "not found in the wiki" },
+  ]);
+  assert.ok(existsSync(join(out, "Epicas", "E", "Diseno UX.md")));
+  Object.assign(files, EPIC_FILES);
+  const again = await pull({ config: CONFIG, out, ...wiki, today: "2026-12-09" });
+  assert.deepEqual(again.attachments.map((a) => a.state), ["new", "new"]);
+});
+
+test("status downloads no design file", async () => {
+  const out = mkdtempSync(join(tmpdir(), "wiki-pull-"));
+  const wiki = wikiWithFiles(EPIC_PAGES, EPIC_FILES);
+  await pull({ config: CONFIG, out, ...wiki, today: "2026-12-08", statusOnly: true });
+  assert.equal(wiki.downloads.length, 0);
+  assert.equal(existsSync(join(out, ".attachments")), false);
 });

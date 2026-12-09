@@ -18,7 +18,7 @@ A story (User Story or Product Backlog Item) is **ready to take** when it meets 
 
 1. **Context**: who it's for, what problem it solves and why now. Two to five sentences.
 2. **Scope**: what's in and, explicitly, what's out.
-3. **Design**: link to the UI design, and the components of the repo's design file (`DESIGN.md`) the story uses; or "N/A" if there is no UI. A story that adds or changes a token or a component says so here.
+3. **Design**: link to the UI design, the screen files the story implements (as the design page lists them), and the components of the repo's design file (`DESIGN.md`) the story uses; or "N/A" if there is no UI. A story that adds or changes a token or a component says so here.
 4. **Architecture**: link to the applicable ADRs or architecture document. If none applies, say so.
 5. **Data and migrations**: whether the database schema changes. If not, "No schema change".
 6. **Dependencies**: other work items (`AB#123`) or external services it depends on.

@@ -63,6 +63,11 @@ Invoke the BMAD agents as skills, in this order. Use the exact name shown in you
 2. **It's missing or has `TODO`**: this is the first epic with an interface, so the design system gets defined now. Tell the PO in plain words ("todavía no está definido cómo se ve el producto: colores, letras, botones; lo definimos ahora, una sola vez"). If the file is missing, start from `${CLAUDE_PLUGIN_ROOT}/references/DESIGN.md`. Ask Sally to fill in its sections with the PO (and the designer, if the team has one), asking the questions in each section's comment, in one or two batches: brand and references, colors, type, spacing, components. What nobody can answer yet stays `TODO` and blocks nothing but the screens that need it. Run the lint on the result and fix its errors; mention its contrast warnings to the PO. The tech lead approves the file before it's published.
 3. The design file is a repo file, not a wiki page, and this skill never commits to the repo. Save the new or changed file as a draft next to the design in `_bmad-output/`, and make adopting it part of the epic's first story: its Scope says to copy the draft to the `design` path, "Notes for the dev" gives the draft's path, and one criterion says the design file passes the lint with no `TODO` in the parts the story uses. The `Diseno UX` wiki page includes the draft, so the PO and the tech lead review it there.
 
+**Screens** (only when the epic has a user interface). Sally's screens are HTML files in the run's folder under `_bmad-output/`, which git ignores: until step 3 publishes them, they exist only on this machine.
+
+- Ask her for one HTML per screen or flow, named after it (`correo-flujo.html`) and self-contained: its styles and images inside the file, nothing loaded from a folder next to it. Others will open that file alone.
+- The directions and trials the PO turned down aren't published. When the PO approves the design, show the list of files that will go to the wiki and keep their paths for step 3.
+
 **Code graph** (optional; skip it silently if `command -v graphify` fails or the repo has no code yet). Before the architecture stage, run it yourself; the PO doesn't need to know the commands:
 
 1. `graphify update .` if `<graph>/graph.json` exists (the `graph` path), otherwise `graphify extract . --code-only`. It reads only the code on this machine.
@@ -95,10 +100,28 @@ With `mcp__azure-devops__wiki_upsert_page` (`wikiIdentifier` = `wiki.name`, `pro
 |---|---|
 | `<epicsPath>/<epic title>` | One-paragraph summary, link to the source idea page, links to the pages below. The work item table is added in step 5. |
 | `.../PRD` | The approved PRD. |
-| `.../Diseno UX` | The approved UI design, only if there was one: its screens, the design file's components each one uses, and the proposed changes to the design file, if any. |
+| `.../Diseno UX` | The approved UI design, only if there was one: its screens (a `## Pantallas` section, below), the design file's components each one uses, and the proposed changes to the design file, if any. |
 | `.../Arquitectura` | The approved architecture, with links to the ADRs. |
 
 Page names: no `#`, `?`, `/` or `\` in the epic title (replace them with `-`). If a page already exists (a re-run), read it first and show what would change; overwrite only with the PO's "yes": the previous version stays in the wiki history.
+
+**The design's screens.** If the UI design left HTML screens or images, upload them before writing the `Diseno UX` page, with the program that ships with the plugin. Run it from the repo root, with only the files the PO approved:
+
+```
+node "${CLAUDE_PLUGIN_ROOT}/scripts/wiki-attach.mjs" --epic "<epic title>" <file> [<file>...]
+```
+
+It sends each file to the wiki as an attachment, byte for byte, and makes a capture of each HTML (a PNG of its first screen) when the machine has Chrome, Edge or Chromium. It uses the person's Azure CLI session. A file the wiki already has isn't sent again, and a changed file goes up under a new name, so a second run is safe. It prints a JSON report: `files` (each with its wiki `path`, its `capture` and the `markdown` to paste), `failed` (file and reason) and `notes`.
+
+- In the `Diseno UX` page write a section `## Pantallas` with one entry per screen: its name, one line on what it shows, and the report's `markdown` exactly as given (the capture, then the link). Say once in that section that the link downloads the HTML, which opens in a browser: the wiki shows the capture, not the HTML.
+- Tell the PO what `failed` and `notes` say, in plain words. A note that an HTML "needs files that don't go up with it" means others will see it broken: go back to Sally for a self-contained file and run the program again.
+- Never upload a file any other way (not through the MCP, not pasted into the page), and never anything that isn't the approved design.
+
+| Exit code | Meaning | What to do |
+|---|---|---|
+| 3 | No Azure CLI session on this machine. | Publish the text pages anyway. In `## Pantallas`, name the files and say they aren't uploaded yet. Tell the PO the screens are only on this machine, where, and that signing in the Azure CLI once (`az login --allow-no-subscriptions`, which they run; never run it for them) and running this skill again uploads them. |
+| 2 | The configuration is missing or incomplete. | Say what its message says; `/orbit:setup` fixes it. |
+| 1 | Anything else (network, permissions). | Show its message, don't retry in a loop, and go on as with exit code 3. |
 
 Page link format, for the next steps: `https://dev.azure.com/<organization>/<project>/_wiki/wikis/<wiki.name>?pagePath=<URL-encoded path>`.
 
@@ -117,7 +140,7 @@ With the Azure DevOps MCP, in the configured `project`:
 2. **Features** (only if BMAD split the epic into features and the team's backlog shows Features): same as above, type `Feature`. Otherwise stories hang directly from the epic.
 3. **Stories**: for each one, `create` with the type in `workItemTypes.story` (`User Story` if missing) and these fields:
    - `System.Title`
-   - `System.Description` in `Markdown`, with the contract's sections; the Design and Architecture sections link to the wiki pages
+   - `System.Description` in `Markdown`, with the contract's sections; the Design and Architecture sections link to the wiki pages, and a story with screens names in Design the files it implements, as they appear under `## Pantallas`
    - `Microsoft.VSTS.Common.AcceptanceCriteria` in `Markdown`, with the numbered list
    - `System.State` = the configured `draft` state
    - `System.Tags` = `bmad; orbit` (items created when the plugin was called `orbita` or `ai-flow` carry that tag instead; the check above looks for all three, and their tags are left as they are)

@@ -8,7 +8,24 @@ Changes to the `orbit` plugin (Orbit), called `ai-flow` until 1.18.2 and `orbita
 
 Each release updates the version in `plugins/orbit/.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json` and `package.json` (all the same), adds an entry here and gets a git tag `orbit-v<version>` (`orbita-v<version>` in 2.x, `ai-flow-v<version>` up to 1.18.2).
 
-## [Unreleased]
+## [3.1.0] - 2026-12-08
+
+The design's screens are no longer lost: `create-epic` keeps them in the project wiki and `take-task` reads them. It works with the existing configuration. Sending and bringing screens needs the person's Azure CLI session (`az login --allow-no-subscriptions`); without it the text pages are published as before and the skill says where the screens stayed.
+
+Tested: `npm test` (137 tests, 23 new) and `claude plugin validate .`. Against the pilot project's real wiki, with Chrome on macOS: a screen and its capture went up, came back identical, and weren't sent again on a second run; once the epic's `Diseno UX` page linked them, `wiki-pull.mjs` brought both to `.orbit/wiki/.attachments/`, the HTML identical to the original. The commands of the README prompt were run in a separate, empty install. Not run: `create-epic` and `take-task` end to end with screens; Windows and Linux; the capture with Edge or Chromium; the README prompt pasted in a new Code chat; how the wiki page shows the capture in a browser.
+
+Known, from before this version: `wiki-pull.mjs` writes the date of the copy in UTC, so late in the day it can show the next day's date.
+
+### Added
+- **Design screens are kept.** Until now the HTML screens BMAD's UX designer writes stayed in `_bmad-output/`, which git ignores, on the machine of whoever ran `create-epic`. Now `create-epic` uploads the screens the PO approved to the project wiki, as attachments of the epic's `Diseno UX` page, under a `## Pantallas` section with a capture of each one and a link to its HTML.
+- New program `scripts/wiki-attach.mjs`: sends the files byte for byte with the Azure CLI session (HTML, images and PDF, up to the wiki's 19 MB per file), makes the capture with Chrome, Edge or Chromium when there is one, never sends the same content twice and never replaces an earlier version. It refuses files outside the repo and warns when an HTML needs files that don't go up with it.
+- `scripts/wiki-pull.mjs` (`/orbit:context`) also brings the attached files the pages link to `.orbit/wiki/.attachments/`, and `INDEX.md` lists them.
+- `take-task`: for a story with screens, brings them and reads them as the reference for layout, texts and states. A screen is a mockup, not code to ship, and the design file wins on values.
+- Story contract: the Design section names the screen files the story implements.
+- README: a prompt to paste in a Code chat that installs the plugin (Node check, marketplace, plugin, version) and stops before `/orbit:setup`. The steps by hand stay, for when the `claude` command isn't there.
+
+### Changed
+- README and `setup`: the marketplace repo `Codimersa/orbit` is public, so installing needs no GitHub access. `gh auth login` is asked only of those who open pull requests, and "Repository not found" in troubleshooting now refers to the project's repo.
 
 ## [3.0.3] - 2026-12-08
 

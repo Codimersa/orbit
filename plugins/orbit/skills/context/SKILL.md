@@ -40,6 +40,7 @@ It writes, under `.orbit/wiki/`:
 
 - one file per page, at the wiki's own path (`/Ideas/Proveedores` → `Ideas/Proveedores.md`), with a first line saying it's a read-only copy and linking to the wiki page;
 - `INDEX.md`, where people and agents start: the context page, the map of the code, the ideas with their state and first line, the epics with their documents;
+- `.attachments/`, the design files and images the pages link: an epic's HTML screens and their captures. They are at `.orbit/wiki/.attachments/<name>`, and `INDEX.md` lists them under "Design files". The report's `attachments` gives each one's state (`new`, `same` or `failed`, with the reason);
 - `index.json`, its own record of what it brought and when (`pulledAt`).
 
 Never write, fix or delete files in `.orbit/wiki/` yourself, and don't retype a page into it.
@@ -54,7 +55,7 @@ Never write, fix or delete files in `.orbit/wiki/` yourself, and don't retype a 
 
 ## 3. Without the program: read, don't copy
 
-When the program can't run, there is no local copy, and the work goes on reading the wiki directly with `mcp__azure-devops__wiki` (`wikiIdentifier` = `wiki.name`, `project` and `path` on every call):
+When the program can't run, there is no local copy, and the work goes on reading the wiki directly with `mcp__azure-devops__wiki` (`wikiIdentifier` = `wiki.name`, `project` and `path` on every call). That reads the pages' text only: an epic's design files (its HTML screens) can't be read this way, so say that seeing them needs the program, or downloading them by hand from the epic's `Diseno UX` page.
 
 1. The context page: action `get_page_content` on `wiki.contextPath`. An answer of "page not found" (404, `WikiPageNotFoundException`) means it doesn't exist yet; any other error is a real failure.
 2. The titles: action `get_page` with `recursionLevel` `Full` on `wiki.ideasPath` and on `wiki.epicsPath`. The answer is a tree (`subPages` inside `subPages`) with paths and no content. The page at the path itself is only the folder.

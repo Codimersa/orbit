@@ -45,3 +45,16 @@ test("take-task loads ub-mode and reads the design system", () => {
   assert.match(skill, /Invoke this plugin's `ub-mode` skill/);
   assert.match(skill, /`design` path in `\.claude\/orbit\.json`, default `DESIGN\.md`/);
 });
+
+test("create-epic uploads the approved screens with the plugin's program, and the program exists", () => {
+  const skill = readFileSync(join(PLUGIN, "skills", "create-epic", "SKILL.md"), "utf8");
+  assert.match(skill, /node "\$\{CLAUDE_PLUGIN_ROOT\}\/scripts\/wiki-attach\.mjs" --epic/);
+  assert.match(skill, /## Pantallas/);
+  assert.ok(existsSync(join(PLUGIN, "scripts", "wiki-attach.mjs")));
+});
+
+test("context and take-task say where the design files are in the local copy", () => {
+  for (const name of ["context", "take-task"]) {
+    assert.match(readFileSync(join(PLUGIN, "skills", name, "SKILL.md"), "utf8"), /\.orbit\/wiki\/\.attachments\//, name);
+  }
+});

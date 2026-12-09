@@ -179,7 +179,7 @@ So that everyone who opens the repo gets the same plugins, create or complete `.
 ```
 
 - Include `superpowers@...` only if `devTool` is `superpowers`.
-- Always include the `codimersa` marketplace and `orbit@codimersa`, even if this machine has the marketplace as a local folder: the repo's settings are for the whole team. The repo is private, so each person needs read access to `Codimersa/orbit`.
+- Always include the `codimersa` marketplace and `orbit@codimersa`, even if this machine has the marketplace as a local folder: the repo's settings are for the whole team. `Codimersa/orbit` is public, so nobody needs access to it to install.
 
 Also offer to add the flow's GitHub check: copy `${CLAUDE_PLUGIN_ROOT}/references/orbit-checks.yml` to `.github/workflows/orbit-checks.yml` if it doesn't exist.
 
