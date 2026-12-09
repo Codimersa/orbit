@@ -17,6 +17,16 @@ const MARKETPLACE_REPO = "Codimersa/orbit";
 // Earlier names of the marketplace repo (renamed on GitHub), and earlier names of the plugin.
 const OLD_MARKETPLACE_REPOS = ["Codimersa/orbita", "Codimersa/ia-plugins"];
 const OLD_PLUGIN_KEYS = ["orbita@codimersa", "ai-flow@codimersa"];
+// Postgres best practices, written by people who run Postgres (Apache-2.0). Someone else's
+// repo, and its text is followed as instructions, so it is pinned to the commit that was read:
+// a change upstream reaches the team only when this line changes. To update it, read what
+// changed in skills/ since this commit, put the new commit here and note it in the CHANGELOG.
+export const POSTGRES_SKILLS = {
+  marketplace: "postgres-skills",
+  repo: "neondatabase/postgres-skills",
+  ref: "ee947cd12621396d9d77f3d85746ab3196113164",
+  plugin: "postgres-best-practices@postgres-skills",
+};
 
 // ---------- small helpers ----------
 const read = (p) => readFileSync(p, "utf8");
@@ -42,6 +52,23 @@ const listFiles = (dir) => {
     return [];
   }
 };
+
+// The repo's own files with this ending, a few folders deep. Skips what tools install or build.
+const NOT_THE_REPOS_CODE = new Set(["node_modules", "bin", "obj", "dist", "build", "target", "vendor"]);
+function findFiles(dir, ending, depth = 3) {
+  let entries;
+  try {
+    entries = readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  return entries.flatMap((e) => {
+    if (e.isFile()) return e.name.endsWith(ending) ? [join(dir, e.name)] : [];
+    if (!e.isDirectory() || depth === 0 || e.name.startsWith(".") || NOT_THE_REPOS_CODE.has(e.name)) return [];
+    return findFiles(join(dir, e.name), ending, depth - 1);
+  });
+}
+const readIf = (dir, ...parts) => (has(dir, ...parts) ? read(join(dir, ...parts)) : "");
 
 export function parseArgs(argv) {
   const out = { _: [], flags: {} };
@@ -116,8 +143,11 @@ export function analyze(dir) {
     r.testFramework = deps.vitest ? "Vitest" : deps.jest ? "Jest" : deps.mocha ? "Mocha" : deps["@playwright/test"] ? "Playwright" : null;
     if (deps["@playwright/test"] && r.testFramework !== "Playwright") r.testFramework += " + Playwright (e2e)";
     r.migrations = deps.prisma || deps["@prisma/client"] ? "Prisma Migrate" : deps["drizzle-kit"] ? "Drizzle Kit" : deps.typeorm ? "TypeORM migrations" : deps.knex ? "Knex migrations" : deps.sequelize ? "Sequelize migrations" : null;
-    r.database = deps.pg ? "PostgreSQL" : deps.mysql2 ? "MySQL" : deps.mongodb || deps.mongoose ? "MongoDB" : deps["better-sqlite3"] ? "SQLite" : null;
+    r.database = NODE_POSTGRES.some((d) => deps[d]) ? "PostgreSQL" : deps.mysql2 ? "MySQL" : deps.mongodb || deps.mongoose ? "MongoDB" : deps["better-sqlite3"] ? "SQLite" : null;
   }
+  // A Prisma schema names its database, whatever driver sits under it.
+  const provider = [...readIf(dir, "prisma", "schema.prisma").matchAll(/^\s*provider\s*=\s*"([^"]+)"/gm)].map((m) => m[1]).find((p) => PRISMA_DATABASES[p]);
+  r.database ??= PRISMA_DATABASES[provider] ?? null;
 
   // --- Python
   const pyproject = has(dir, "pyproject.toml") ? read(join(dir, "pyproject.toml")) : "";
@@ -151,6 +181,7 @@ export function analyze(dir) {
     r.commands.lint ??= "go vet ./...";
     r.commands.build ??= "go build ./...";
     r.testFramework ??= "go test";
+    r.database ??= /github\.com\/(jackc\/pgx|lib\/pq)\b/.test(read(join(dir, "go.mod"))) ? "PostgreSQL" : null;
   }
   if (has(dir, "Cargo.toml")) {
     r.languages.push("Rust");
@@ -159,6 +190,7 @@ export function analyze(dir) {
     r.commands.lint ??= "cargo clippy -- -D warnings && cargo fmt --check";
     r.commands.build ??= "cargo build";
     r.testFramework ??= "cargo test";
+    r.database ??= /\bpostgres\b/.test(read(join(dir, "Cargo.toml"))) ? "PostgreSQL" : null;
   }
   const top = listFiles(dir);
   if (top.some((f) => f.endsWith(".sln") || f.endsWith(".csproj"))) {
@@ -168,6 +200,7 @@ export function analyze(dir) {
     r.commands.test ??= "dotnet test";
     r.commands.build ??= "dotnet build";
     r.commands.lint ??= "dotnet format --verify-no-changes";
+    r.database ??= findFiles(dir, ".csproj").some((f) => read(f).includes("Npgsql")) ? "PostgreSQL" : null;
   }
   if (has(dir, "pom.xml")) {
     r.languages.push("Java");
@@ -180,6 +213,7 @@ export function analyze(dir) {
     r.commands.test ??= "./gradlew test";
     r.commands.build ??= "./gradlew build";
   }
+  if ([readIf(dir, "pom.xml"), readIf(dir, "build.gradle"), readIf(dir, "build.gradle.kts")].some((f) => f.includes("org.postgresql"))) r.database ??= "PostgreSQL";
   if (has(dir, "Gemfile")) {
     const gem = read(join(dir, "Gemfile"));
     r.languages.push("Ruby");
@@ -191,7 +225,10 @@ export function analyze(dir) {
       r.testFramework ??= "RSpec";
     }
     if (has(dir, "db", "migrate")) r.migrations ??= "Rails migrations";
+    r.database ??= /^\s*gem\s+["']pg["']/m.test(gem) ? "PostgreSQL" : null;
   }
+  // Last: a compose file says what runs next to the app, which is less than a driver says.
+  if (COMPOSE_FILES.some((f) => /^\s*image:\s*["']?\S*(postgres|postgis|pgvector|timescaledb)/m.test(readIf(dir, f)))) r.database ??= "PostgreSQL";
 
   // --- Repo conventions
   r.ci = listFiles(join(dir, ".github", "workflows")).filter((f) => /\.ya?ml$/.test(f));
@@ -210,6 +247,11 @@ export function analyze(dir) {
   return r;
 }
 const clean = (v) => String(v).replace(/^[\^~>=<\s]+/, "").split(".")[0];
+const NODE_POSTGRES = ["pg", "postgres", "pg-promise", "@neondatabase/serverless", "@vercel/postgres"];
+const PRISMA_DATABASES = { postgresql: "PostgreSQL", postgres: "PostgreSQL", mysql: "MySQL", sqlite: "SQLite", mongodb: "MongoDB", sqlserver: "SQL Server" };
+const COMPOSE_FILES = ["docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml"];
+// The value of `database` in .claude/orbit.json: only PostgreSQL changes what the flow does.
+const databaseKey = (a) => (a.database === "PostgreSQL" ? "postgres" : "");
 
 // ---------- what to write ----------
 export function buildRules(template, a, today) {
@@ -243,7 +285,7 @@ export function buildRules(template, a, today) {
 }
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 
-export function mergeSettings(existing, devTool) {
+export function mergeSettings(existing, devTool, database = "") {
   const s = existing ? structuredClone(existing) : {};
   s.extraKnownMarketplaces = {
     ...s.extraKnownMarketplaces,
@@ -255,6 +297,11 @@ export function mergeSettings(existing, devTool) {
   s.enabledPlugins = { ...s.enabledPlugins, "orbit@codimersa": true, "bmad-core-tools@bmad": true, "bmad-method@bmad": true };
   for (const k of OLD_PLUGIN_KEYS) delete s.enabledPlugins[k];
   if (devTool === "superpowers") s.enabledPlugins["superpowers@claude-plugins-official"] = true;
+  // Optional, so what the team already decided stays: another commit, or the plugin turned off.
+  if (database === "postgres") {
+    s.extraKnownMarketplaces[POSTGRES_SKILLS.marketplace] ??= { source: { source: "github", repo: POSTGRES_SKILLS.repo, ref: POSTGRES_SKILLS.ref } };
+    s.enabledPlugins[POSTGRES_SKILLS.plugin] ??= true;
+  }
   return s;
 }
 
@@ -264,6 +311,7 @@ export function buildConfig(a, { project, devTool }) {
   c.repository = a.repository;
   c.baseBranch = a.baseBranch;
   c.devTool = devTool;
+  c.database = databaseKey(a);
   // The CLI can't read the board: /orbit:setup detects the real states, types and wiki.
   c.workItemTypes = { story: "", bug: "", task: "Task" };
   c.states = {};
@@ -286,7 +334,7 @@ export function plan(dir, a, opts) {
   };
   const json = (o) => JSON.stringify(o, null, 2) + "\n";
 
-  add(".claude/settings.json", json(mergeSettings(readJson(join(dir, ".claude", "settings.json")), opts.devTool)), { merge: true });
+  add(".claude/settings.json", json(mergeSettings(readJson(join(dir, ".claude", "settings.json")), opts.devTool, databaseKey(a))), { merge: true });
   // A repo set up when the plugin was called orbita (2.x) or ai-flow: don't give it a second
   // configuration or a second check. /orbit:setup renames the old files.
   const old = (rel, ...was) => {
@@ -325,6 +373,7 @@ function report(a, items, dryRun) {
   say(`  Lenguaje:        ${or(a.languages.join("; "))}`);
   say(`  Framework:       ${or(a.frameworks.join(", "))}`);
   say(`  Paquetes:        ${or(a.packageManager)}`);
+  say(`  Base de datos:   ${or(a.database)}`);
   say(`  Pruebas:         ${or(a.commands.test)}${a.testFramework ? ` (${a.testFramework})` : ""}`);
   say(`  Lint:            ${or(a.commands.lint)}`);
   say(`  Build / tipos:   ${or(a.commands.build)}`);
@@ -337,6 +386,7 @@ function report(a, items, dryRun) {
   say(dryRun ? "Lo que haría (no se escribió nada)" : "Lo que hice");
   const label = { create: "crear   ", update: "ajustar ", skip: "dejar   " };
   for (const it of items) say(`  ${label[it.action]} ${it.path}${it.why ? `  (${translate(it.why)})` : ""}`);
+  if (databaseKey(a)) say(`  Nota: el repo usa PostgreSQL, así que .claude/settings.json declara el plugin ${POSTGRES_SKILLS.plugin.split("@")[0]}: guías de Postgres de ${POSTGRES_SKILLS.repo}, fijadas a un commit ya revisado.`);
 }
 const translate = (why) => ({ "already exists": "ya existe", "already up to date": "ya está al día" })[why] ?? why;
 

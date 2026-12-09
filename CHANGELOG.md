@@ -8,6 +8,18 @@ Changes to the `orbit` plugin (Orbit), called `ai-flow` until 1.18.2 and `orbita
 
 Each release updates the version in `plugins/orbit/.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json` and `package.json` (all the same), adds an entry here and gets a git tag `orbit-v<version>` (`orbita-v<version>` in 2.x, `ai-flow-v<version>` up to 1.18.2).
 
+## [3.2.0] - 2026-12-09
+
+Postgres guides for the repos that use PostgreSQL, from Neon's public `postgres-skills` repo. Optional and per repo: it works with the existing configuration, and a repo without PostgreSQL sees no change. A repo that already has `.claude/orbit.json` gets the new `database` key from `/orbit:setup lead`.
+
+Tested: `npm test` (156 tests, 19 new) and `claude plugin validate .`. In a separate, empty install of Claude Code 2.1.340: the plugin installs as `postgres-best-practices@postgres-skills`; with its marketplace pinned to a commit it installs at that commit and `claude plugin marketplace update` doesn't move it. In a test repo with `pg`, `codimersa-ia adopt` wrote the settings in the same shape Claude Code writes for a pinned marketplace, and a second run changed nothing. The pinned commit's skill was searched for hidden instructions, download commands and links (only postgresql.org); its 13 references weren't read in full. Not run: opening a repo with these settings in Claude Code and accepting the plugin; `create-epic` and `take-task` using the skill in a real story; `/orbit:setup` on a real repo with PostgreSQL; Windows and Linux.
+
+### Added
+- **Postgres guides for repos that use PostgreSQL.** New optional key `database` in `.claude/orbit.json` (`postgres` or empty). With `postgres`, the repo's `.claude/settings.json` declares the `postgres-best-practices` plugin of `neondatabase/postgres-skills` (Apache-2.0; one skill, no hooks or servers): best practices for schema design, indexes, queries, migrations and security, written by people who run PostgreSQL. `create-epic` gives them to the architect before the architecture stage, and `take-task` reads them for a story that changes the schema or writes SQL. The repo's engineering rules win over them, and a story isn't blocked when the skill is missing. A repo without PostgreSQL sees no change.
+- The plugin is pinned to one commit (`ee947cd`), not to a branch: its text is followed as instructions, so a change in that repo reaches the team only with an update of Orbit. Pinning to a commit needs Claude Code 2.1.324 or later.
+- `codimersa-ia adopt` and `new`: detect PostgreSQL from more of the repo's own files (the `postgres`, `pg-promise`, Neon and Vercel drivers for Node; a Prisma schema; `pgx` and `lib/pq` in Go; `Npgsql` in .NET; `org.postgresql` in Maven and Gradle; the `pg` gem; a `postgres` crate or feature in Rust; a `postgres` image in a compose file), show the database they found, write `database` and declare the plugin. What a repo already decided (another commit, or the plugin turned off) stays.
+- `/orbit:setup`: step 2 asks about the database, step 4 declares the plugin, and the checks for `lead` and `dev` say whether the skill is available.
+
 ## [3.1.0] - 2026-12-08
 
 The design's screens are no longer lost: `create-epic` keeps them in the project wiki and `take-task` reads them. It works with the existing configuration. Sending and bringing screens needs the person's Azure CLI session (`az login --allow-no-subscriptions`); without it the text pages are published as before and the skill says where the screens stayed.

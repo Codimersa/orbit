@@ -96,6 +96,8 @@ Orbit no deja que el agente haga tres cosas, y avisa con un mensaje que empieza 
 3. `/orbit:map`, si el repo ya tiene código, escribe en la Wiki el mapa de lo que hace.
 4. `/orbit:context write` ayuda al PO a escribir la página de contexto.
 
+Si el repo usa PostgreSQL, `adopt` y `/orbit:setup lead` lo detectan y suman las guías de Postgres de [neondatabase/postgres-skills](https://github.com/neondatabase/postgres-skills). El arquitecto las usa al diseñar los datos, y `take-task` al escribir migraciones y consultas.
+
 El tablero y GitHub se configuran una vez por proyecto: [docs/azure-boards-github-setup.md](docs/azure-boards-github-setup.md).
 
 ## Qué queda en la Wiki

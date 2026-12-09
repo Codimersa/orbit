@@ -75,6 +75,8 @@ Invoke the BMAD agents as skills, in this order. Use the exact name shown in you
 
 Give both outputs to the architect, so the design names the real modules and says which ones change, and to the PO agent, so each story's "Notes for the dev" can point to the area of the code and stories that touch the same module are marked as dependent. It's a map made from the syntax tree, not a full description: the architect confirms in the code what matters.
 
+**Postgres** (only if `database` is `postgres` in `.claude/orbit.json` and the epic stores or reads data). Before the architecture stage, invoke the `postgres-best-practices` skill by its exact name in your skill list (it may have a prefix, e.g. `postgres-skills:postgres-best-practices`) and give the architect the references that apply: schema design and indexing for new tables, query patterns for new reads, transaction isolation when two writers can meet. The architecture then names the tables, keys, indexes and migrations that follow, so each story's "Data and migrations" section can say exactly what changes. The repo's engineering rules and its ADRs win over the skill; where they disagree, the architecture says so. If the skill isn't available, go on without it and say in the architecture summary that the data design wasn't checked against it. This is advice for the design: never run SQL against a database here.
+
 After each stage, show a short summary and the file path in `_bmad-output/`, and ask for approval. If changes are requested, go back to the same agent.
 
 If the idea came from the wiki and BMAD's questions change the idea itself (scope, goal, users), say so at the end: the PO should update the idea page so the wiki history reflects it. Don't edit the idea page yourself.

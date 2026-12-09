@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { analyze, plan, apply, mergeSettings, buildRules, parseArgs } from "./codimersa-ia.mjs";
+import { analyze, plan, apply, mergeSettings, buildRules, parseArgs, POSTGRES_SKILLS } from "./codimersa-ia.mjs";
 
 const CLI = fileURLToPath(new URL("./codimersa-ia.mjs", import.meta.url));
 const repo = (files = {}) => {
@@ -178,4 +178,76 @@ test("mergeSettings moves the marketplace to the renamed repo and drops the plug
 test("mergeSettings also moves a marketplace that points to Codimersa/orbita (3.0.1)", () => {
   const s = mergeSettings({ extraKnownMarketplaces: { codimersa: { source: { source: "github", repo: "Codimersa/orbita" } } } }, "spec-kit");
   assert.deepEqual(s.extraKnownMarketplaces.codimersa, { source: { source: "github", repo: "Codimersa/orbit" } });
+});
+
+// --- The Postgres skills (neondatabase/postgres-skills), only for repos that use PostgreSQL
+
+const POSTGRES_REPOS = {
+  "the postgres package for Node": { "package.json": { dependencies: { postgres: "^3.4.0" } } },
+  "Neon's serverless driver": { "package.json": { dependencies: { "@neondatabase/serverless": "^1.0.0" } } },
+  "a Prisma schema with the postgresql provider": { "package.json": { devDependencies: { prisma: "^6.0.0" } }, "prisma/schema.prisma": 'datasource db {\n  provider = "postgresql"\n  url      = env("DATABASE_URL")\n}\n' },
+  "pgx in go.mod": { "go.mod": "module x\n\ngo 1.23\n\nrequire github.com/jackc/pgx/v5 v5.7.0\n" },
+  "the pg gem": { Gemfile: 'source "https://rubygems.org"\ngem "rails"\ngem "pg", "~> 1.5"\n' },
+  "the PostgreSQL JDBC driver in pom.xml": { "pom.xml": "<project><dependencies><dependency><groupId>org.postgresql</groupId><artifactId>postgresql</artifactId></dependency></dependencies></project>" },
+  "the PostgreSQL JDBC driver in Gradle": { "build.gradle.kts": 'dependencies {\n  runtimeOnly("org.postgresql:postgresql:42.7.4")\n}\n' },
+  "Npgsql in a project file under src": { "App.sln": "", "src/Api/Api.csproj": '<Project><ItemGroup><PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="9.0.0" /></ItemGroup></Project>' },
+  "sqlx with the postgres feature": { "Cargo.toml": '[dependencies]\nsqlx = { version = "0.8", features = ["runtime-tokio", "postgres"] }\n' },
+  "a postgres image in docker compose": { "docker-compose.yml": "services:\n  db:\n    image: postgres:17-alpine\n" },
+};
+for (const [what, files] of Object.entries(POSTGRES_REPOS)) {
+  test(`analyze sees PostgreSQL from ${what}`, () => {
+    assert.equal(analyze(repo(files)).database, "PostgreSQL");
+  });
+}
+
+test("analyze doesn't call a repo PostgreSQL without a sign of it in its own files", () => {
+  assert.equal(analyze(repo({ "package.json": { dependencies: { mysql2: "^3.0.0" } }, "docker-compose.yml": "services:\n  db:\n    image: postgres:17\n" })).database, "MySQL", "a driver says more than a compose file");
+  assert.equal(analyze(repo({ "package.json": { devDependencies: { prisma: "^6.0.0" } }, "prisma/schema.prisma": 'datasource db {\n  provider = "mysql"\n}\n' })).database, "MySQL");
+  assert.equal(analyze(repo({ "go.mod": "module x\n\ngo 1.23\n", "README.md": "We may move to postgres one day." })).database, null);
+  assert.equal(analyze(repo({ "docker-compose.yml": "services:\n  cache:\n    image: redis:7\n" })).database, null);
+  assert.equal(analyze(repo({ "App.sln": "", "node_modules/x/X.csproj": "Npgsql" })).database, null, "installed packages are not the repo's code");
+});
+
+test("mergeSettings declares the Postgres skills only for a repo that uses PostgreSQL", () => {
+  const without = mergeSettings(null, "superpowers");
+  assert.equal(without.extraKnownMarketplaces["postgres-skills"], undefined);
+  assert.equal(without.enabledPlugins["postgres-best-practices@postgres-skills"], undefined);
+
+  const s = mergeSettings(null, "superpowers", "postgres");
+  assert.deepEqual(s.extraKnownMarketplaces["postgres-skills"], { source: { source: "github", repo: "neondatabase/postgres-skills", ref: POSTGRES_SKILLS.ref } });
+  assert.equal(s.enabledPlugins["postgres-best-practices@postgres-skills"], true);
+});
+
+test("the Postgres skills are pinned to one commit, not to a branch that moves", () => {
+  assert.match(POSTGRES_SKILLS.ref, /^[0-9a-f]{40}$/);
+});
+
+test("mergeSettings keeps what a repo already decided about the Postgres skills", () => {
+  const mine = { source: { source: "github", repo: "neondatabase/postgres-skills", ref: "a".repeat(40) } };
+  const s = mergeSettings({ extraKnownMarketplaces: { "postgres-skills": mine }, enabledPlugins: { "postgres-best-practices@postgres-skills": false } }, "superpowers", "postgres");
+  assert.deepEqual(s.extraKnownMarketplaces["postgres-skills"], mine);
+  assert.equal(s.enabledPlugins["postgres-best-practices@postgres-skills"], false, "a team that turned it off keeps it off");
+});
+
+test("a repo that uses PostgreSQL gets the Postgres skills in its settings and says so in its config", () => {
+  const dir = repo({ "package.json": { dependencies: { pg: "^8.0.0" } } });
+  const by = Object.fromEntries(plan(dir, analyze(dir), { devTool: "superpowers" }).map((i) => [i.path, i]));
+  assert.equal(JSON.parse(by[".claude/orbit.json"].content).database, "postgres");
+  assert.equal(JSON.parse(by[".claude/settings.json"].content).enabledPlugins["postgres-best-practices@postgres-skills"], true);
+});
+
+test("a repo without PostgreSQL gets no database in its config and no Postgres skills", () => {
+  const dir = repo({ "package.json": { dependencies: { mysql2: "^3.0.0" } } });
+  const by = Object.fromEntries(plan(dir, analyze(dir), { devTool: "superpowers" }).map((i) => [i.path, i]));
+  assert.equal(JSON.parse(by[".claude/orbit.json"].content).database, "");
+  assert.equal(JSON.parse(by[".claude/settings.json"].content).enabledPlugins["postgres-best-practices@postgres-skills"], undefined);
+});
+
+test("adopt says which database it found and that it declared the Postgres skills", () => {
+  const out = run(["adopt", repo({ "package.json": { dependencies: { pg: "^8.0.0" } } }), "--dry-run"]);
+  assert.match(out, /Base de datos:\s+PostgreSQL/);
+  assert.match(out, /postgres-best-practices/);
+  const other = run(["adopt", repo({ "go.mod": "module x\n\ngo 1.23\n" }), "--dry-run"]);
+  assert.match(other, /Base de datos:\s+no detectado/);
+  assert.doesNotMatch(other, /postgres-best-practices/);
 });

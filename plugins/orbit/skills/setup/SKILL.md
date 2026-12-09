@@ -61,7 +61,7 @@ End with what is theirs:
 
 Read `.claude/orbit.json` and `.claude/orbit.local.json`, then skip steps 2, 3, 4 and 4b, except what's named here. Don't change any file the team commits (`.claude/orbit.json`, `.claude/settings.json`, `.mcp.json`, `.gitignore`, `.graphifyignore`): if one of them needs a change, say so for the tech lead.
 
-Check only these rows of step 5: Azure DevOps MCP (check Node only if it doesn't respond); GitHub CLI; Git identity; Superpowers or Spec Kit (the one in `devTool`, taking `.claude/orbit.local.json` first; with Spec Kit, its constitution row too); Test gate; Code graph. And three things of their own, as three more rows of the same table:
+Check only these rows of step 5: Azure DevOps MCP (check Node only if it doesn't respond); GitHub CLI; Git identity; Superpowers or Spec Kit (the one in `devTool`, taking `.claude/orbit.local.json` first; with Spec Kit, its constitution row too); Test gate; Postgres skills; Code graph. And three things of their own, as three more rows of the same table:
 
 1. **Access to the repo on GitHub**: `gh repo view <repository> --json viewerPermission` shows `WRITE` or more. This is what tells whether the active `gh` account is the right one: `gh auth status` succeeds with any account. If the permission is lower or the repo isn't found and `gh auth status` lists another account, the step is `gh auth switch --user <the other account>`; they run it. With a single account, they ask for access to the repo.
 2. **The team's rules**: the `rules` file exists; tell them to read it before the first story. If it still has `TODO` markers, say the tech lead hasn't finished it.
@@ -138,6 +138,8 @@ If `.claude/orbit.json` is missing, create it from the template. If it exists bu
 
 10. **Design system** (`design`, default `DESIGN.md` at the repo root): only for a repo with a user interface; ask if you can't tell from the code. If the file doesn't exist, offer to copy the skeleton (`${CLAUDE_PLUGIN_ROOT}/references/DESIGN.md`, in the [DESIGN.md format](https://github.com/google-labs-code/design.md)). Don't fill it in: the first epic with an interface defines it in `/orbit:create-epic` (UI design stage), with the PO and the designer, and the tech lead approves it. Until its `TODO` markers are gone, say in the summary that the design system isn't defined, and that `take-task` won't invent colors, fonts or components meanwhile. Save `design` in the configuration only if the team chose another path. With no interface, skip this step and leave `design` out.
 
+11. **Database** (`database`): `postgres` when the repo's code talks to PostgreSQL, empty otherwise. If the key is missing or empty, look in the repo's own files: a PostgreSQL driver in the dependencies (`pg`, `postgres`, `psycopg`, `asyncpg`, `pgx`, `Npgsql`, `org.postgresql`, the `pg` gem), `provider = "postgresql"` in a Prisma schema, or a `postgres` image in a compose file. Say what you found and confirm it with the user; with no sign of it, leave it empty without asking. With `postgres`, step 4 declares the Postgres skills, `create-epic` gives them to the architect and `take-task` reads them for a story that changes the schema or writes SQL. For any other database nothing changes.
+
 Add `.claude/orbit.local.json`, `.claude/settings.local.json`, `.orbit/` (the local copy of the wiki that `/orbit:context` brings) and `.metrics/` (the reports of `ub-mode`'s quality tools) to `.gitignore` if missing. If the dev tool is `superpowers`, add `docs/superpowers/` and `.superpowers/` too: plans and execution notes are each dev's working files, not part of the PR.
 
 ## 3. Initialize BMAD in the repo
@@ -180,6 +182,18 @@ So that everyone who opens the repo gets the same plugins, create or complete `.
 
 - Include `superpowers@...` only if `devTool` is `superpowers`.
 - Always include the `codimersa` marketplace and `orbit@codimersa`, even if this machine has the marketplace as a local folder: the repo's settings are for the whole team. `Codimersa/orbit` is public, so nobody needs access to it to install.
+- If `database` is `postgres`, add the Postgres skills too: best practices written by people who run PostgreSQL in production (schema design, indexes, queries, migrations, security), from Neon's public repo, under the Apache-2.0 license. It ships one skill, `postgres-best-practices`, and no hooks or servers.
+
+  ```json
+  {
+    "extraKnownMarketplaces": {
+      "postgres-skills": { "source": { "source": "github", "repo": "neondatabase/postgres-skills", "ref": "ee947cd12621396d9d77f3d85746ab3196113164" } }
+    },
+    "enabledPlugins": { "postgres-best-practices@postgres-skills": true }
+  }
+  ```
+
+  The `ref` is one commit, on purpose: it's someone else's text and the agent follows it, so the team gets the version that was read, not whatever that repo has today. Write it exactly as above; a newer commit arrives with an update of this plugin. A commit as `ref` needs Claude Code 2.1.324 or later. If the repo already declares this marketplace, or has the plugin set to `false`, leave both as they are.
 
 Also offer to add the flow's GitHub check: copy `${CLAUDE_PLUGIN_ROOT}/references/orbit-checks.yml` to `.github/workflows/orbit-checks.yml` if it doesn't exist.
 
@@ -215,6 +229,7 @@ Check each one and report with a table (requirement, status, how to fix). Don't 
 | Flow guard | Nothing to check: the plugin's hook blocks the agent from moving a story to `ready` (except on a machine with the PO role, for `/orbit:assign`) or `closed`, and from writing closing keywords before `AB#`, and tells it when the board didn't keep a state change. Mention it so nobody is surprised. | — |
 | Test gate | `testCommand` in `.claude/orbit.json` isn't empty. | Step 2.9. Without it, nothing stops a PR opened with failing tests except the repo's own CI. |
 | Design system (repos with an interface) | The `design` file (default `DESIGN.md`) exists, has no `TODO` and `npx @google/design.md lint <design>` exits `0`. | Step 2.10 for the skeleton; the first epic with an interface defines it. |
+| Postgres skills (if `database` = `postgres`) | The `postgres-best-practices` skill is available (it may show a prefix, `postgres-skills:`). | It comes from the repo's `.claude/settings.json` (step 4): accept the plugins Claude Code offers when the repo opens, or `/plugin install postgres-best-practices@postgres-skills`, and restart. If its marketplace doesn't load, update Claude Code (a pinned commit needs 2.1.324 or later). Without it, `create-epic` and `take-task` say so and go on without the guides. |
 | ub-mode | Nothing to install: the plugin ships it, and `take-task` follows it. Mention it so the team knows which principles apply. | — |
 | ub-mode quality tools (devs, optional) | `~/.claude/orbit-tools/{crapper,dryer,mutator}` exist, and the repo's language is supported. | Section "Dev", item 3. Without them, `take-task` reviews complexity, duplication and test strength by hand. |
 | Code graph (optional) | `command -v graphify` succeeds and `<graph>/graph.json` exists. | Step 4b. The flow works without it; with it, `take-task` and `create-epic` look up which modules, callers and tests a story touches before planning. |

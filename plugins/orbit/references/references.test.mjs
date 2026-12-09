@@ -58,3 +58,20 @@ test("context and take-task say where the design files are in the local copy", (
     assert.match(readFileSync(join(PLUGIN, "skills", name, "SKILL.md"), "utf8"), /\.orbit\/wiki\/\.attachments\//, name);
   }
 });
+
+test("setup declares the Postgres skills for a repo that uses PostgreSQL, at the commit the CLI pins", async () => {
+  const { POSTGRES_SKILLS } = await import("../../../cli/codimersa-ia.mjs");
+  const skill = readFileSync(join(PLUGIN, "skills", "setup", "SKILL.md"), "utf8");
+  assert.match(skill, /`database`/);
+  assert.ok(skill.includes(`"repo": "${POSTGRES_SKILLS.repo}"`), "the marketplace repo");
+  assert.ok(skill.includes(`"ref": "${POSTGRES_SKILLS.ref}"`), "the same commit as the CLI");
+  assert.ok(skill.includes(`"${POSTGRES_SKILLS.plugin}": true`), "the plugin's install id");
+});
+
+test("create-epic and take-task use the Postgres skill only when the repo's config says postgres", () => {
+  for (const name of ["create-epic", "take-task"]) {
+    const skill = readFileSync(join(PLUGIN, "skills", name, "SKILL.md"), "utf8");
+    assert.match(skill, /`database` is `postgres`/, name);
+    assert.match(skill, /`postgres-best-practices`/, name);
+  }
+});

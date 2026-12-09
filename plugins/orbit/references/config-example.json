@@ -4,6 +4,7 @@
   "repository": "github-org/repo-name",
   "baseBranch": "main",
   "devTool": "superpowers",
+  "database": "",
   "workItemTypes": {
     "story": "Product Backlog Item",
     "bug": "Bug",
