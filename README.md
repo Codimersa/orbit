@@ -38,6 +38,7 @@ Dime en una línea el resultado de cada paso:
 2. Agrega el marketplace con `claude plugin marketplace add Codimersa/orbit`.
    Si ya estaba, actualízalo con `claude plugin marketplace update codimersa`.
 3. Instala el plugin con `claude plugin install orbit@codimersa`.
+   Si ya estaba instalado, actualízalo con `claude plugin update orbit@codimersa`.
 4. Confirma con `claude plugin list` que `orbit@codimersa` quedó instalado
    y habilitado, y dime la versión.
 
@@ -114,7 +115,22 @@ Las rutas se cambian en `wiki`, dentro de `.claude/orbit.json`. Las reglas de in
 
 ## Actualizar
 
-En Claude Desktop, en **Plugins**, dale **Sync** al marketplace `codimersa`. En un chat de Code es `/plugin marketplace update codimersa`. Después reinicia Claude Code.
+Son dos pasos, en este orden, y después reiniciar Claude Code:
+
+```bash
+claude plugin marketplace update codimersa
+```
+
+```bash
+claude plugin update orbit@codimersa
+```
+
+El primero trae la lista de versiones y el segundo instala la nueva. Si corres solo el segundo, responde que ya tienes la última: compara contra la copia del marketplace que hay en tu computadora, no contra GitHub. En Claude Desktop, en **Plugins**, dale **Sync** al marketplace `codimersa` y luego actualiza el plugin `orbit`.
+
+**Para que llegue sola.** Claude Code no busca versiones nuevas en un marketplace que no es de Anthropic, a menos que tenga la actualización automática encendida. `/orbit:setup lead` y `npx github:Codimersa/orbit adopt` la encienden para todo el equipo: dejan `"autoUpdate": true` en el marketplace `codimersa` del `.claude/settings.json` del repo. Con eso, Claude Code busca la versión nueva al empezar una sesión y la carga la próxima vez que lo abres.
+
+- **Un repo que aún no la tiene:** el tech lead corre `/orbit:setup lead` una vez y sube el cambio.
+- **Si el equipo prefiere decidir cuándo actualizar:** pon `"autoUpdate": false` en esa entrada, o fija el marketplace a una versión con `"ref": "orbit-v<versión>"`. Orbit no cambia ninguna de las dos.
 
 Qué cambió en cada versión: [CHANGELOG.md](CHANGELOG.md). Si tenías instalada una versión anterior a la 3.0, cuando el plugin tenía otro nombre, sigue [docs/migrar-a-orbit.md](docs/migrar-a-orbit.md).
 
@@ -123,6 +139,7 @@ Qué cambió en cada versión: [CHANGELOG.md](CHANGELOG.md). Si tenías instalad
 | Síntoma | Qué hacer |
 |---|---|
 | No aparece `/orbit:…` | Revisa en `/plugin` que el plugin esté instalado y habilitado, y reinicia. |
+| No aparece la versión nueva, o dice que ya tienes la última | Refresca primero el marketplace y luego el plugin: mira [Actualizar](#actualizar). |
 | "Repository not found" en el repo del proyecto | `gh` está con otra cuenta. Cambia con `gh auth switch --user <cuenta de trabajo>`. |
 | Azure DevOps no responde o pide permisos | Reinicia Claude Code y entra con tu cuenta de trabajo de Microsoft. |
 | "El estado X no existe" al mover una historia | El tablero cambió. Corre `/orbit:setup` para detectar los estados otra vez. |

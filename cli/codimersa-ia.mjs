@@ -294,6 +294,10 @@ export function mergeSettings(existing, devTool, database = "") {
   };
   const src = s.extraKnownMarketplaces.codimersa.source;
   if (src?.source === "github" && OLD_MARKETPLACE_REPOS.includes(src.repo)) s.extraKnownMarketplaces.codimersa = { ...s.extraKnownMarketplaces.codimersa, source: { ...src, repo: MARKETPLACE_REPO } };
+  // Claude Code only looks for new versions in a marketplace that isn't Anthropic's when this is on.
+  // A repo that turned it off, pinned a ref or reads a local folder already decided when to update.
+  const orbit = s.extraKnownMarketplaces.codimersa;
+  if (orbit.source?.source === "github" && !orbit.source.ref) orbit.autoUpdate ??= true;
   s.enabledPlugins = { ...s.enabledPlugins, "orbit@codimersa": true, "bmad-core-tools@bmad": true, "bmad-method@bmad": true };
   for (const k of OLD_PLUGIN_KEYS) delete s.enabledPlugins[k];
   if (devTool === "superpowers") s.enabledPlugins["superpowers@claude-plugins-official"] = true;

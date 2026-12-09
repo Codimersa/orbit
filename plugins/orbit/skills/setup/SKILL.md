@@ -45,7 +45,8 @@ Check only this, and report it as a short list of "ready" and "what you need to 
    - **The plugins are there but `_bmad/` isn't**: do step 3 with them (it's where they answer BMAD's questions).
    - If a command fails, don't retry in a loop and don't look for another way: show the message in plain words, say who can help (the tech lead), and go on with the rest of the check.
    - Installing these changes only their machine. If it would change a file the team commits (`.claude/settings.json`), leave that file as it was and tell the tech lead's step instead.
-3. **The project's board and wiki**, read from `.claude/orbit.json`: tell them the project name, and where ideas are written (`wiki.ideasPath`) if there is a wiki. With no wiki (`wiki.name` empty), say ideas are given as text to `create-epic`.
+3. **New versions of Orbit**: check the "Orbit's updates" row of step 5. If it's on, say new versions arrive on their own and are there the next time they open Claude Code. If it isn't, say the tech lead turns it on for the whole team with `/orbit:setup lead`, and offer to bring the latest version now: with their "yes", run `claude plugin marketplace update codimersa` and then `claude plugin update orbit@codimersa` yourself (both change only their machine), and tell them to restart Claude Code if the second one says it updated.
+4. **The project's board and wiki**, read from `.claude/orbit.json`: tell them the project name, and where ideas are written (`wiki.ideasPath`) if there is a wiki. With no wiki (`wiki.name` empty), say ideas are given as text to `create-epic`.
 
 Don't check or mention `gh`, GitHub accounts, the git identity, Superpowers, Spec Kit, the test command, the GitHub check or the code graph. A PO doesn't need a GitHub account to use this flow.
 
@@ -61,7 +62,7 @@ End with what is theirs:
 
 Read `.claude/orbit.json` and `.claude/orbit.local.json`, then skip steps 2, 3, 4 and 4b, except what's named here. Don't change any file the team commits (`.claude/orbit.json`, `.claude/settings.json`, `.mcp.json`, `.gitignore`, `.graphifyignore`): if one of them needs a change, say so for the tech lead.
 
-Check only these rows of step 5: Azure DevOps MCP (check Node only if it doesn't respond); GitHub CLI; Git identity; Superpowers or Spec Kit (the one in `devTool`, taking `.claude/orbit.local.json` first; with Spec Kit, its constitution row too); Test gate; Postgres skills; Code graph. And three things of their own, as three more rows of the same table:
+Check only these rows of step 5: Azure DevOps MCP (check Node only if it doesn't respond); GitHub CLI; Git identity; Superpowers or Spec Kit (the one in `devTool`, taking `.claude/orbit.local.json` first; with Spec Kit, its constitution row too); Test gate; Postgres skills; Orbit's updates; Code graph. And three things of their own, as three more rows of the same table:
 
 1. **Access to the repo on GitHub**: `gh repo view <repository> --json viewerPermission` shows `WRITE` or more. This is what tells whether the active `gh` account is the right one: `gh auth status` succeeds with any account. If the permission is lower or the repo isn't found and `gh auth status` lists another account, the step is `gh auth switch --user <the other account>`; they run it. With a single account, they ask for access to the repo.
 2. **The team's rules**: the `rules` file exists; tell them to read it before the first story. If it still has `TODO` markers, say the tech lead hasn't finished it.
@@ -169,7 +170,7 @@ So that everyone who opens the repo gets the same plugins, create or complete `.
 {
   "extraKnownMarketplaces": {
     "bmad": { "source": { "source": "github", "repo": "bmad-code-org/bmad-plugins" } },
-    "codimersa": { "source": { "source": "github", "repo": "Codimersa/orbit" } }
+    "codimersa": { "source": { "source": "github", "repo": "Codimersa/orbit" }, "autoUpdate": true }
   },
   "enabledPlugins": {
     "orbit@codimersa": true,
@@ -182,6 +183,7 @@ So that everyone who opens the repo gets the same plugins, create or complete `.
 
 - Include `superpowers@...` only if `devTool` is `superpowers`.
 - Always include the `codimersa` marketplace and `orbit@codimersa`, even if this machine has the marketplace as a local folder: the repo's settings are for the whole team. `Codimersa/orbit` is public, so nobody needs access to it to install.
+- `"autoUpdate": true` on `codimersa` is what brings new versions of Orbit to the team: Claude Code looks for them after a session starts, and they load on the next launch. Without it, Claude Code never refreshes a marketplace that isn't Anthropic's, and each person stays on the version they installed. If the repo's `codimersa` entry already has `autoUpdate` (either value), has a `ref`, or is a local folder, leave it as it is: the team decided when to update. Don't add it to `bmad` or to `postgres-skills`.
 - If `database` is `postgres`, add the Postgres skills too: best practices written by people who run PostgreSQL in production (schema design, indexes, queries, migrations, security), from Neon's public repo, under the Apache-2.0 license. It ships one skill, `postgres-best-practices`, and no hooks or servers.
 
   ```json
@@ -225,6 +227,7 @@ Check each one and report with a table (requirement, status, how to fix). Don't 
 | Spec Kit constitution | If using Spec Kit, `.specify/memory/constitution.md` references the rules file instead of copying it. | Propose the change; don't rewrite the constitution without permission. |
 | GitHub CLI (devs) | `gh auth status` succeeds. | `brew install gh` and `gh auth login`. |
 | Git identity (devs) | `git config user.email` is the work email (ask the dev if you can't tell; a personal address such as a Gmail one isn't), so commits are attributed correctly. Don't print the address in the report. Work items are assigned with the MCP's signed-in account, not this email. | `git config user.email <work email>` in this repo. |
+| Orbit's updates | The `codimersa` entry under `extraKnownMarketplaces` in the repo's `.claude/settings.json` has `"autoUpdate": true`. Nothing to check when that entry is a local folder or has a `ref`. | Step 4, by the tech lead. Without it a new version arrives only by hand, in this order: `claude plugin marketplace update codimersa`, then `claude plugin update orbit@codimersa`, then restart Claude Code. The second command alone answers "already at the latest version", because it compares with this machine's copy of the marketplace. A person can also turn it on for their own machine: `/plugin`, **Marketplaces**, `codimersa`, auto-update. |
 | GitHub check | `.github/workflows/orbit-checks.yml` exists. | Step 4. |
 | Flow guard | Nothing to check: the plugin's hook blocks the agent from moving a story to `ready` (except on a machine with the PO role, for `/orbit:assign`) or `closed`, and from writing closing keywords before `AB#`, and tells it when the board didn't keep a state change. Mention it so nobody is surprised. | — |
 | Test gate | `testCommand` in `.claude/orbit.json` isn't empty. | Step 2.9. Without it, nothing stops a PR opened with failing tests except the repo's own CI. |

@@ -8,6 +8,21 @@ Changes to the `orbit` plugin (Orbit), called `ai-flow` until 1.18.2 and `orbita
 
 Each release updates the version in `plugins/orbit/.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json` and `package.json` (all the same), adds an entry here and gets a git tag `orbit-v<version>` (`orbita-v<version>` in 2.x, `ai-flow-v<version>` up to 1.18.2).
 
+## [3.3.0] - 2026-12-09
+
+New versions of Orbit reach the team on their own. Until now a machine stayed on the version it installed: Claude Code doesn't refresh a marketplace that isn't Anthropic's unless auto-update is on, and `claude plugin update orbit@codimersa` alone answered "already at the latest version". Works with the existing configuration: a repo that is already set up gets the change when the tech lead runs `/orbit:setup lead` (or `codimersa-ia adopt`) again and merges it.
+
+Tested: `npm test` (161 tests, 5 new) and `claude plugin validate .`. In a separate, empty install of Claude Code 2.1.340 with Orbit 3.1.0: `claude plugin update orbit@codimersa` alone says "already at the latest version (3.1.0)"; after `claude plugin marketplace update codimersa` the same command updates it to 3.2.0. The `autoUpdate` key on an `extraKnownMarketplaces` entry is in Claude Code's documentation and in the public settings schema, and Claude Code 2.1.340 reads a settings file that has it without complaining.
+
+Not run: the automatic update itself. It runs inside an interactive session (after the first message, with a delay of up to ten minutes), so it wasn't seen bringing a new version to a machine; the next release is the first real check. Also not run: the same from Claude Desktop, whether the repo's key wins when a person's own settings declare the marketplace without it, `/orbit:setup` with these changes on a real repo, and Windows and Linux.
+
+### Added
+- **Auto-update for Orbit's marketplace.** `codimersa-ia adopt` and `new`, and step 4 of `/orbit:setup lead`, write `"autoUpdate": true` on the `codimersa` entry of the repo's `.claude/settings.json`, also in a repo set up before. They leave the entry alone when the repo already set `autoUpdate` (either value), pinned a `ref` or reads a local folder. BMAD's marketplace and the Postgres skills (pinned to a commit) are not touched.
+- `/orbit:setup`: a new check, "Orbit's updates", for every role. For a PO it also offers to bring the latest version now and runs the two commands with their "yes".
+
+### Changed
+- README, "Actualizar": the two commands in order (the marketplace, then the plugin) and why the second one alone isn't enough; how a team turns auto-update off or pins a version. The install prompt updates a plugin that was already installed. New row in "Si algo falla".
+
 ## [3.2.0] - 2026-12-09
 
 Postgres guides for the repos that use PostgreSQL, from Neon's public `postgres-skills` repo. Optional and per repo: it works with the existing configuration, and a repo without PostgreSQL sees no change. A repo that already has `.claude/orbit.json` gets the new `database` key from `/orbit:setup lead`.

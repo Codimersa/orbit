@@ -11,7 +11,7 @@
       "name": "orbit",
       "source": "./plugins/orbit",
       "description": "Orbit organiza personas, agentes y herramientas alrededor de cada historia: ideas and epics with BMAD published to Azure Boards and the wiki; stories implemented with TDD using Superpowers or Spec Kit; merged work synced back to the board for the PO to accept.",
-      "version": "3.2.0"
+      "version": "3.3.0"
     }
   ]
 }

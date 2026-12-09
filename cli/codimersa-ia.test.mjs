@@ -167,17 +167,17 @@ test("mergeSettings moves the marketplace to the renamed repo and drops the plug
     extraKnownMarketplaces: { codimersa: { source: { source: "github", repo: "Codimersa/ia-plugins" } } },
     enabledPlugins: { "orbita@codimersa": true, "ai-flow@codimersa": true, "other@x": true },
   }, "spec-kit");
-  assert.deepEqual(s.extraKnownMarketplaces.codimersa, { source: { source: "github", repo: "Codimersa/orbit" } });
+  assert.deepEqual(s.extraKnownMarketplaces.codimersa, { source: { source: "github", repo: "Codimersa/orbit" }, autoUpdate: true });
   assert.equal(s.enabledPlugins["orbit@codimersa"], true);
   assert.equal(s.enabledPlugins["orbita@codimersa"], undefined);
   assert.equal(s.enabledPlugins["ai-flow@codimersa"], undefined);
   assert.equal(s.enabledPlugins["other@x"], true);
-  assert.deepEqual(mergeSettings({}, "spec-kit").extraKnownMarketplaces.codimersa, { source: { source: "github", repo: "Codimersa/orbit" } });
+  assert.deepEqual(mergeSettings({}, "spec-kit").extraKnownMarketplaces.codimersa, { source: { source: "github", repo: "Codimersa/orbit" }, autoUpdate: true });
 });
 
 test("mergeSettings also moves a marketplace that points to Codimersa/orbita (3.0.1)", () => {
   const s = mergeSettings({ extraKnownMarketplaces: { codimersa: { source: { source: "github", repo: "Codimersa/orbita" } } } }, "spec-kit");
-  assert.deepEqual(s.extraKnownMarketplaces.codimersa, { source: { source: "github", repo: "Codimersa/orbit" } });
+  assert.deepEqual(s.extraKnownMarketplaces.codimersa, { source: { source: "github", repo: "Codimersa/orbit" }, autoUpdate: true });
 });
 
 // --- The Postgres skills (neondatabase/postgres-skills), only for repos that use PostgreSQL
@@ -250,4 +250,23 @@ test("adopt says which database it found and that it declared the Postgres skill
   const other = run(["adopt", repo({ "go.mod": "module x\n\ngo 1.23\n" }), "--dry-run"]);
   assert.match(other, /Base de datos:\s+no detectado/);
   assert.doesNotMatch(other, /postgres-best-practices/);
+});
+
+test("mergeSettings turns on auto-update for Orbit's marketplace only", () => {
+  const s = mergeSettings(null, "superpowers", "postgres");
+  assert.equal(s.extraKnownMarketplaces.codimersa.autoUpdate, true);
+  assert.equal("autoUpdate" in s.extraKnownMarketplaces.bmad, false, "BMAD's updates stay the team's call");
+  assert.equal("autoUpdate" in s.extraKnownMarketplaces["postgres-skills"], false, "pinned to a commit");
+});
+
+test("mergeSettings turns on auto-update in a repo that was set up before", () => {
+  const s = mergeSettings({ extraKnownMarketplaces: { codimersa: { source: { source: "github", repo: "Codimersa/orbit" } } } }, "spec-kit");
+  assert.equal(s.extraKnownMarketplaces.codimersa.autoUpdate, true);
+});
+
+test("mergeSettings leaves auto-update as the repo decided: turned off, pinned to a ref, or a local folder", () => {
+  const entry = (codimersa) => mergeSettings({ extraKnownMarketplaces: { codimersa } }, "spec-kit").extraKnownMarketplaces.codimersa;
+  assert.equal(entry({ source: { source: "github", repo: "Codimersa/orbit" }, autoUpdate: false }).autoUpdate, false);
+  assert.equal("autoUpdate" in entry({ source: { source: "github", repo: "Codimersa/orbit", ref: "orbit-v3.2.0" } }), false);
+  assert.equal("autoUpdate" in entry({ source: { source: "directory", path: "/local" } }), false);
 });

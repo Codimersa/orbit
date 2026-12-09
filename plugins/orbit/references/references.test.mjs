@@ -75,3 +75,20 @@ test("create-epic and take-task use the Postgres skill only when the repo's conf
     assert.match(skill, /`postgres-best-practices`/, name);
   }
 });
+
+test("setup declares Orbit's marketplace with auto-update on, as the CLI writes it", async () => {
+  const { mergeSettings } = await import("../../../cli/codimersa-ia.mjs");
+  const skill = readFileSync(join(PLUGIN, "skills", "setup", "SKILL.md"), "utf8");
+  const block = skill.slice(skill.indexOf("## 4. Declare the repo's plugins")).match(/```json\n([\s\S]*?)```/)[1];
+  assert.deepEqual(JSON.parse(block).extraKnownMarketplaces.codimersa, mergeSettings(null, "superpowers").extraKnownMarketplaces.codimersa);
+  assert.equal(JSON.parse(block).extraKnownMarketplaces.codimersa.autoUpdate, true);
+});
+
+test("the README and setup say how to update Orbit by hand: the marketplace first, then the plugin", () => {
+  for (const file of [join(PLUGIN, "..", "..", "README.md"), join(PLUGIN, "skills", "setup", "SKILL.md")]) {
+    const text = readFileSync(file, "utf8");
+    const first = text.indexOf("claude plugin marketplace update codimersa");
+    const then = text.indexOf("claude plugin update orbit@codimersa");
+    assert.ok(first !== -1 && then > first, file);
+  }
+});
