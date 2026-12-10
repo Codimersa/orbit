@@ -1,6 +1,6 @@
 {
   "name": "@codimersa/orbit",
-  "version": "3.4.0",
+  "version": "3.4.1",
   "private": true,
   "description": "Codimersa's Claude Code plugins and the codimersa-ia CLI that sets up a repo for the orbit plugin.",
   "type": "module",

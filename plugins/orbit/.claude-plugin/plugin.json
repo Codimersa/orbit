@@ -1,6 +1,6 @@
 {
   "name": "orbit",
-  "version": "3.4.0",
+  "version": "3.4.1",
   "description": "Orbit organiza personas, agentes y herramientas alrededor de cada historia: from an idea to stories in Azure Boards with BMAD, to a TDD implementation and a GitHub pull request, and back to the PO to accept.",
   "author": {
     "name": "Codimersa"

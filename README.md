@@ -100,6 +100,8 @@ Orbit no deja que el agente haga tres cosas, y avisa con un mensaje que empieza 
 
 Si el repo usa PostgreSQL, `adopt` y `/orbit:setup lead` lo detectan y suman las guías de Postgres de [neondatabase/postgres-skills](https://github.com/neondatabase/postgres-skills). El arquitecto las usa al diseñar los datos, y `take-task` al escribir migraciones y consultas.
 
+La seguridad se decide en este mismo paso. `adopt` y `/orbit:setup lead` agregan el check `orbit-security` para los pull requests, que empieza solo avisando. Las guías de OWASP y la revisión profunda son opcionales y nunca se detectan solas: `/orbit:setup lead` pregunta por ellas, y en `adopt` se piden con `--security owasp` y `--security-review trailofbits`. En un repo que ya estaba sumado, basta correr `/orbit:setup lead` otra vez. Qué hace cada una y qué conviene saber antes de encenderla: [Seguridad](#seguridad).
+
 El tablero y GitHub se configuran una vez por proyecto: [docs/azure-boards-github-setup.md](docs/azure-boards-github-setup.md).
 
 ## Seguridad

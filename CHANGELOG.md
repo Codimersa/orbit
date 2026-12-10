@@ -8,6 +8,16 @@ Changes to the `orbit` plugin (Orbit), called `ai-flow` until 1.18.2 and `orbita
 
 Each release updates the version in `plugins/orbit/.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json` and `package.json` (all the same), adds an entry here and gets a git tag `orbit-v<version>` (`orbita-v<version>` in 2.x, `ai-flow-v<version>` up to 1.18.2).
 
+## [3.4.1] - 2026-12-10
+
+Documentation only: the security steps of 3.4.0 now appear in the two places a reader looks first. No change to the skills, the guard, the CLI or the configuration.
+
+Tested: `npm test` (191 tests, 4 new) and `claude plugin validate .`. The new tests check that the diagram keeps the security step between the code and the pull request, that every arrow joins boxes the diagram declares, and that the links point to a section that exists; the first two were also checked by breaking the diagram on purpose. Not checked: how the diagram draws on GitHub. It could not be drawn on this machine, so it has only been read as text.
+
+### Changed
+- `docs/flujo.md`: the flow diagram has a security step before the branch is pushed, a pull request that carries the Security line, and `/orbit:security-review` as a path of its own whose findings reach the PO as drafts. A new section, "Dónde entra la seguridad", says what each step does and points to the README for how to turn each part on.
+- README, "Sumar un repo": says that security is decided in that step: the check comes with `adopt` and `/orbit:setup lead`, the OWASP guides and the deep review are optional and asked for (`--security owasp`, `--security-review trailofbits`), and a repo that was already added runs `/orbit:setup lead` again.
+
 ## [3.4.0] - 2026-12-10
 
 Security in the flow, in three parts. The first works in any repo: a check on every pull request and a secrets scan before the branch is pushed. The second is optional and per repo, like the Postgres guides: OWASP's security skills for the epics and stories that touch a sensitive surface. The third is a deeper review: Trail of Bits' differential review for high-risk stories, also optional and per repo, and a new command, `/orbit:security-review`, for code that already exists. Works with the existing configuration: a repo that is already set up gets the check and the new keys when the tech lead runs `/orbit:setup lead` (or `codimersa-ia adopt`) again.

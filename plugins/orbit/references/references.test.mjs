@@ -252,3 +252,53 @@ test("the security check's verdict warns by default, fails only when BLOCK is tr
   assert.equal(verdict({ CODE: "error", BLOCK: "true" }).code, 1, "a scanner that didn't run doesn't open the gate");
   assert.equal(verdict({ CODE: "" }).code === 0 && /::warning::.*didn't run/.test(verdict({ CODE: "" }).out), true, "a step that gave no result counts as not run");
 });
+
+// The repo's own documents, in Spanish, for the people who use the flow.
+const ROOT = join(PLUGIN, "..", "..");
+const sectionOf = (text, heading) => {
+  const start = text.indexOf(`## ${heading}`);
+  assert.notEqual(start, -1, `no section "${heading}"`);
+  const next = text.indexOf("\n## ", start + 1);
+  return text.slice(start, next === -1 ? undefined : next);
+};
+const flowDiagram = () => readFileSync(join(ROOT, "docs", "flujo.md"), "utf8").match(/```mermaid\n([\s\S]*?)```/)[1];
+
+test("the README's steps to add a repo say that security is decided there, and how", () => {
+  const readme = readFileSync(join(ROOT, "README.md"), "utf8");
+  const steps = sectionOf(readme, "Sumar un repo");
+  assert.match(steps, /`orbit-security`/);
+  assert.match(steps, /`--security owasp`/);
+  assert.match(steps, /`--security-review trailofbits`/);
+  assert.match(steps, /\]\(#seguridad\)/);
+  assert.match(readme, /^## Seguridad$/m, "the link needs its section");
+});
+
+test("the flow diagram puts security between the code and the pull request, and shows the review of existing code", () => {
+  const diagram = flowDiagram();
+  assert.match(diagram, /^\s+SEC\[".*secretos.*"\]$/m);
+  assert.match(diagram, /--> I --> SEC --> J -->/);
+  assert.doesNotMatch(diagram, /\bI --> J\b/);
+  assert.match(diagram, /^\s+J\[".*Security.*"\]$/m);
+  assert.match(diagram, /^\s+SR\["\/orbit:security-review.*"\]$/m);
+  assert.match(diagram, /^\s+SR -\. ".*" \.-> E$/m);
+});
+
+test("the flow document says what each security step does and sends the reader to the README for the rest", () => {
+  const text = sectionOf(readFileSync(join(ROOT, "docs", "flujo.md"), "utf8"), "Dónde entra la seguridad");
+  assert.match(text, /`take-task`/);
+  assert.match(text, /`orbit-security`/);
+  assert.match(text, /`\/orbit:security-review`/);
+  assert.match(text, /`create-epic`/);
+  assert.match(text, /\]\(\.\.\/README\.md#seguridad\)/);
+});
+
+test("every arrow in the flow diagram joins boxes the diagram declares", () => {
+  const diagram = flowDiagram();
+  const declared = new Set([...diagram.matchAll(/^\s+([A-Z][A-Z0-9]*)(?:\[|\{|\()/gm)].map((m) => m[1]));
+  const arrows = diagram.split("\n").filter((line) => /-->|\.->/.test(line));
+  assert.ok(arrows.length > 10, "the diagram lost its arrows");
+  for (const line of arrows) {
+    const ids = line.replace(/"[^"]*"/g, "").split(/-->|-\.|\.->|--/).map((s) => s.trim()).filter(Boolean);
+    for (const id of ids) assert.ok(declared.has(id), `"${id}" isn't declared: ${line.trim()}`);
+  }
+});
