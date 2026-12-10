@@ -82,6 +82,7 @@ Conviene saber:
 | `/orbit:sync` | Dev | Pasa tus historias y bugs ya mergeados a **Ready for testing**, con un comentario para el PO. |
 | `/orbit:ub-mode` | Dev | Los principios de ingeniería de Uncle Bob. `take-task` ya los aplica; este comando sirve para cualquier otro cambio. |
 | `/orbit:check-docs` | Dev / tech lead | Revisa que `AGENTS.md`, `CLAUDE.md` y el README sigan describiendo el proyecto como es. Corrige solo lo que apruebes. |
+| `/orbit:security-review <PR\|rama\|carpeta>` | Dev / tech lead | Revisa la seguridad de código que ya existe: un pull request, una rama o una carpeta. Solo lee. Con tu aprobación deja cada hallazgo en Boards, como borrador para el PO. |
 | `/orbit:map [status\|módulo]` | Tech lead | Analiza el código y escribe en la Wiki qué hace el sistema hoy y qué falta. |
 
 Orbit no deja que el agente haga tres cosas, y avisa con un mensaje que empieza por "orbit guard":
@@ -100,6 +101,33 @@ Orbit no deja que el agente haga tres cosas, y avisa con un mensaje que empieza 
 Si el repo usa PostgreSQL, `adopt` y `/orbit:setup lead` lo detectan y suman las guías de Postgres de [neondatabase/postgres-skills](https://github.com/neondatabase/postgres-skills). El arquitecto las usa al diseñar los datos, y `take-task` al escribir migraciones y consultas.
 
 El tablero y GitHub se configuran una vez por proyecto: [docs/azure-boards-github-setup.md](docs/azure-boards-github-setup.md).
+
+## Seguridad
+
+Orbit revisa la seguridad en cuatro momentos. Los dos primeros valen para cualquier repo; los otros dos se encienden por repo.
+
+| Momento | Qué pasa | De qué depende |
+|---|---|---|
+| Antes de subir la rama | `take-task` busca claves, tokens y contraseñas en los commits de la rama, con `gitleaks` si está instalado, y no sube nada si encuentra uno. | De nada |
+| En cada pull request | El check `orbit-security` busca secretos en los commits nuevos, dependencias con vulnerabilidades conocidas y código riesgoso en los archivos que cambian. | De que el repo tenga `.github/workflows/orbit-security.yml` |
+| Al planear y al implementar | `create-epic` agrega requisitos de seguridad al PRD, y `take-task` consulta la guía y revisa la rama antes del pull request. | De `"security": "owasp"` en `.claude/orbit.json` |
+| En las historias de alto riesgo | `take-task` suma una revisión profunda del cambio antes del pull request. | De `"securityReview": "trailofbits"` en `.claude/orbit.json` |
+
+Además, todo pull request lleva una línea "Security" que dice qué se revisó y qué no.
+
+**El check de CI** usa herramientas fijas (gitleaks, osv-scanner y Semgrep), no una revisión de IA: con la misma entrada dan el mismo resultado. Lo agregan `adopt` y `/orbit:setup lead`. Empieza solo avisando: muestra lo que encuentra y deja el check en verde, para no bloquear un repo por problemas viejos. Cuando el equipo esté listo, cambia `BLOCK` a `"true"` dentro del archivo y desde ahí un hallazgo hace fallar el check.
+
+**Las guías de OWASP** vienen del [OWASP Secure Agent Playbook](https://github.com/OWASP/secure-agent-playbook) (licencia CC BY 4.0), fijadas a un commit ya leído. Solo se usan en épicas e historias que tocan algo sensible: datos que llegan de afuera, inicio de sesión, permisos, secretos, archivos, o datos personales o financieros. Se encienden con `/orbit:setup lead` o con `npx github:Codimersa/orbit adopt . --security owasp`. El plugin llega entero, no solo las tres skills que Orbit usa: trae otras que se activan solas al programar, una que busca secretos sin ocultar los valores y una que envía peticiones a una API en ejecución. Orbit no las usa y las bloquea en el `.claude/settings.json` del repo, para que el agente no las inicie por su cuenta. El bloqueo no alcanza a una persona que escribe a propósito el comando de la skill. El setup explica todo esto antes de encender las guías. El nivel de exigencia va en `asvsLevel`: 1, 2 o 3, y 2 por defecto.
+
+**La revisión profunda** es la skill `differential-review` de [Trail of Bits](https://github.com/trailofbits/skills) (licencia CC BY-SA 4.0), fijada a un commit ya leído. Lee el historial de git para ver qué controles se quitaron, cuenta quién llama al código que cambió, busca cambios sin pruebas y describe qué podría hacer un atacante. `take-task` la suma solo en historias de alto riesgo: las que cambian el inicio de sesión, los permisos, dinero o pagos, criptografía o secretos, o las que quitan un control. Se enciende con `/orbit:setup lead` o con `npx github:Codimersa/orbit adopt . --security-review trailofbits`, y no depende de las guías de OWASP. Tres cosas a saber antes de encenderla:
+
+- Pide permiso al empezar, y después corre comandos y escribe archivos sin preguntar mientras dura la revisión.
+- Escribe su informe en un archivo. Orbit lo manda a `.orbit/security/`, que queda fuera de git.
+- Sus ejemplos vienen de auditorías de contratos inteligentes. En otro tipo de sistema sirve el método, pero no todos sus patrones.
+
+**`/orbit:security-review`** revisa código que ya existe: un pull request, una rama, un rango de commits o una carpeta. Usa las revisiones que el repo tenga encendidas; si no hay ninguna, hace una revisión propia y lo dice. Solo lee: no cambia código ni prueba un sistema en ejecución. Al final muestra los hallazgos y, con tu aprobación, crea un work item por cada causa en Boards, en borrador y con las etiquetas `orbit; security`, para que el PO decida.
+
+Lo que Orbit no cubre: pruebas contra un sistema en ejecución, contenedores, infraestructura y monitoreo en producción.
 
 ## Qué queda en la Wiki
 
@@ -140,6 +168,7 @@ Qué cambió en cada versión: [CHANGELOG.md](CHANGELOG.md). Si tenías instalad
 |---|---|
 | No aparece `/orbit:…` | Revisa en `/plugin` que el plugin esté instalado y habilitado, y reinicia. |
 | No aparece la versión nueva, o dice que ya tienes la última | Refresca primero el marketplace y luego el plugin: mira [Actualizar](#actualizar). |
+| El check `orbit-security` avisa de un hallazgo | El detalle está en el registro del paso que avisó. Para aceptar uno a propósito, usa el archivo de la herramienta y escribe la razón: `.gitleaksignore`, `osv-scanner.toml` o un comentario `nosemgrep` en la línea. |
 | "Repository not found" en el repo del proyecto | `gh` está con otra cuenta. Cambia con `gh auth switch --user <cuenta de trabajo>`. |
 | Azure DevOps no responde o pide permisos | Reinicia Claude Code y entra con tu cuenta de trabajo de Microsoft. |
 | "El estado X no existe" al mover una historia | El tablero cambió. Corre `/orbit:setup` para detectar los estados otra vez. |

@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, existsSync, mkdtempSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -91,4 +93,162 @@ test("the README and setup say how to update Orbit by hand: the marketplace firs
     const then = text.indexOf("claude plugin update orbit@codimersa");
     assert.ok(first !== -1 && then > first, file);
   }
+});
+
+test("the example config has the security keys, off by default", () => {
+  const c = JSON.parse(readFileSync(join(HERE, "config-example.json"), "utf8"));
+  assert.equal(c.security, "");
+  assert.equal(c.asvsLevel, 2);
+  assert.equal(c.securityReview, "");
+});
+
+test("setup declares the OWASP security skills at the commit the CLI pins", async () => {
+  const { SECURITY_GUIDES } = await import("../../../cli/codimersa-ia.mjs");
+  const skill = readFileSync(join(PLUGIN, "skills", "setup", "SKILL.md"), "utf8");
+  assert.match(skill, /`security`/);
+  assert.ok(skill.includes(`"repo": "${SECURITY_GUIDES.repo}"`), "the marketplace repo");
+  assert.ok(skill.includes(`"ref": "${SECURITY_GUIDES.ref}"`), "the same commit as the CLI");
+  assert.ok(skill.includes(`"${SECURITY_GUIDES.plugin}": true`), "the plugin's install id");
+  assert.match(skill, /orbit-security\.yml/, "the security check");
+});
+
+test("setup blocks the same parts of the OWASP plugin as the CLI", async () => {
+  const { SECURITY_GUIDES } = await import("../../../cli/codimersa-ia.mjs");
+  const skill = readFileSync(join(PLUGIN, "skills", "setup", "SKILL.md"), "utf8");
+  assert.ok(SECURITY_GUIDES.deny.length > 0, "the CLI's list");
+  for (const rule of SECURITY_GUIDES.deny) assert.ok(skill.includes(`"${rule}"`), rule);
+});
+
+test("create-epic and take-task use the security skills only when the repo's config says owasp", () => {
+  const read = (name) => readFileSync(join(PLUGIN, "skills", name, "SKILL.md"), "utf8");
+  for (const name of ["create-epic", "take-task"]) assert.match(read(name), /`security` is `owasp`/, name);
+  assert.match(read("create-epic"), /`prd-securability-enhancement`/);
+  assert.match(read("take-task"), /`security-guidance`/);
+  assert.match(read("take-task"), /`code-review-security`/);
+});
+
+test("setup says what else the OWASP plugin brings before the team decides, and take-task names the skills the flow never uses", () => {
+  const line = (name, start) => readFileSync(join(PLUGIN, "skills", name, "SKILL.md"), "utf8").split("\n").find((l) => l.startsWith(start));
+  const unused = ["secrets-scan", "api-security-review", "securability-engineering"];
+  const ask = line("setup", "12. **Security guides**");
+  assert.ok(ask, "setup's question about the security guides");
+  assert.match(ask, /Before they answer/, "the costs come before the answer");
+  for (const s of unused) assert.ok(ask.includes(`\`${s}\``), `setup names ${s}`);
+  const never = line("take-task", "- **Three skills this flow never uses:**");
+  assert.ok(never, "take-task's list of the skills it never uses");
+  for (const s of unused) assert.ok(never.includes(`\`${s}\``), `take-task names ${s}`);
+});
+
+test("setup declares Trail of Bits' differential review at the commit the CLI pins, and says what approving it allows", async () => {
+  const { SECURITY_REVIEW } = await import("../../../cli/codimersa-ia.mjs");
+  const skill = readFileSync(join(PLUGIN, "skills", "setup", "SKILL.md"), "utf8");
+  assert.ok(skill.includes(`"repo": "${SECURITY_REVIEW.repo}"`), "the marketplace repo");
+  assert.ok(skill.includes(`"ref": "${SECURITY_REVIEW.ref}"`), "the same commit as the CLI");
+  assert.ok(skill.includes(`"${SECURITY_REVIEW.plugin}": true`), "the plugin's install id");
+  const ask = skill.split("\n").find((l) => l.startsWith("13. **Deep security review** (`securityReview`)"));
+  assert.ok(ask, "setup's question about the deep review");
+  assert.match(ask, /Before they answer/, "the costs come before the answer");
+  assert.match(ask, /without asking/, "what approving the skill allows");
+  assert.match(ask, /smart.contract/i, "where its examples come from");
+});
+
+test("take-task adds the deep review only for a high-risk story of a repo that asked for it, and keeps its report out of git", () => {
+  const skill = readFileSync(join(PLUGIN, "skills", "take-task", "SKILL.md"), "utf8");
+  const pr = skill.slice(skill.indexOf("## 5. Open the pull request"), skill.indexOf("## 6. After the merge"));
+  assert.match(pr, /`securityReview` is `trailofbits`/);
+  assert.match(pr, /high.risk/i);
+  assert.match(pr, /`differential-review`/);
+  assert.match(pr, /`\.orbit\/security\/`/, "where its report goes");
+  assert.match(pr, /never check out/i, "it reads the base without leaving the branch");
+});
+
+test("security-review reads only, uses the reviews the repo has, and files what it finds as drafts for the PO", () => {
+  const skill = readFileSync(join(PLUGIN, "skills", "security-review", "SKILL.md"), "utf8");
+  assert.match(skill, /^name: security-review$/m);
+  assert.match(skill, /^description: .{80,}$/m);
+  assert.match(skill, /`differential-review`/);
+  assert.match(skill, /`code-review-security`/);
+  assert.match(skill, /\*\*Read only\.\*\*/, "a fixed rule");
+  assert.match(skill, /never check out/i);
+  assert.match(skill, /`\.orbit\/security\/`/, "where the report goes");
+  assert.match(skill, /`draft`/, "work items wait for the PO");
+  assert.match(skill, /`orbit; security`/, "the tags that find them again");
+  assert.doesNotMatch(skill, /`secrets-scan`[^.]*\binvoke\b/i);
+});
+
+test("both READMEs list the security-review command", () => {
+  for (const file of [join(PLUGIN, "..", "..", "README.md"), join(PLUGIN, "README.md")]) assert.match(readFileSync(file, "utf8"), /`\/orbit:security-review/, file);
+});
+
+test("take-task looks for secrets before the first push and reports security in the pull request", () => {
+  const skill = readFileSync(join(PLUGIN, "skills", "take-task", "SKILL.md"), "utf8");
+  const pr = skill.slice(skill.indexOf("## 5. Open the pull request"), skill.indexOf("## 6. After the merge"));
+  assert.match(pr, /gitleaks/);
+  assert.match(pr, /before (the first|any) push/i);
+  assert.match(pr, /^\s+- Security:/m, "a line of the PR description");
+});
+
+// ---- the security check (references/orbit-security.yml) ----
+const security = () => readFileSync(join(HERE, "orbit-security.yml"), "utf8");
+// The script of one step, as bash would get it: the block under `run: |`, without its indentation.
+function stepScript(workflow, stepName) {
+  const lines = workflow.split("\n");
+  const at = lines.findIndex((l) => l.trim() === `- name: ${stepName}`);
+  assert.notEqual(at, -1, `step "${stepName}"`);
+  const run = lines.findIndex((l, i) => i > at && /^\s+run: \|$/.test(l));
+  const indent = lines[run].match(/^\s*/)[0].length;
+  const body = [];
+  for (const l of lines.slice(run + 1)) {
+    if (l.trim() !== "" && l.match(/^\s*/)[0].length <= indent) break;
+    body.push(l.slice(indent + 2));
+  }
+  return body.join("\n");
+}
+
+test("the security check pins everything it runs, reads only, and starts by warning", () => {
+  const y = security();
+  const uses = [...y.matchAll(/^\s*-?\s*uses:\s*(\S+)/gm)].map((m) => m[1]);
+  assert.ok(uses.length > 0);
+  for (const u of uses) assert.match(u, /@[0-9a-f]{40}$/, `${u} is pinned to a commit`);
+  const images = [...y.matchAll(/\b(ghcr\.io|docker\.io)\/\S+/g)].map((m) => m[0]);
+  assert.equal(images.length, 3, "gitleaks, osv-scanner and semgrep");
+  for (const i of images) assert.match(i, /@sha256:[0-9a-f]{64}$/, `${i} is pinned to a digest`);
+  assert.match(y, /^permissions:\n  contents: read\n(?!  \S)/m, "nothing but read access");
+  assert.match(y, /^  BLOCK: "false"$/m);
+  assert.match(y, /persist-credentials: false/);
+  for (const name of ["Secrets in the new commits", "Known vulnerabilities in the dependencies", "Risky code in the changed files", "Verdict"]) {
+    assert.doesNotMatch(stepScript(y, name), /\$\{\{/, `${name}: values reach the script through env, never pasted into it`);
+  }
+});
+
+test("the security check's verdict warns by default, fails only when BLOCK is true, and never passes a scanner that didn't run", { skip: spawnSync("bash", ["--version"]).status !== 0 && "needs bash" }, () => {
+  const script = stepScript(security(), "Verdict");
+  const verdict = (env) => {
+    const dir = mkdtempSync(join(tmpdir(), "sec-"));
+    const r = spawnSync("bash", ["-c", script], { encoding: "utf8", env: { PATH: process.env.PATH, GITHUB_STEP_SUMMARY: join(dir, "summary.md"), SECRETS: "clean", DEPENDENCIES: "clean", CODE: "clean", BLOCK: "false", ...env } });
+    return { code: r.status, out: r.stdout + r.stderr, summary: existsSync(join(dir, "summary.md")) ? readFileSync(join(dir, "summary.md"), "utf8") : "" };
+  };
+
+  const clean = verdict({});
+  assert.equal(clean.code, 0);
+  assert.doesNotMatch(clean.out, /::(warning|error)::/);
+  assert.match(clean.summary, /Secrets/);
+
+  const warned = verdict({ SECRETS: "found" });
+  assert.equal(warned.code, 0, "a finding doesn't fail the check until the team says so");
+  assert.match(warned.out, /::warning::.*[Ss]ecret/);
+
+  const blocked = verdict({ DEPENDENCIES: "found", BLOCK: "true" });
+  assert.equal(blocked.code, 1);
+  assert.match(blocked.out, /::error::.*dependenc/i);
+
+  const skipped = verdict({ DEPENDENCIES: "skipped", CODE: "skipped", BLOCK: "true" });
+  assert.equal(skipped.code, 0, "nothing to scan isn't a finding");
+  assert.doesNotMatch(skipped.out, /::(warning|error)::/);
+
+  const broken = verdict({ CODE: "error" });
+  assert.equal(broken.code, 0);
+  assert.match(broken.out, /::warning::.*didn't run/);
+  assert.equal(verdict({ CODE: "error", BLOCK: "true" }).code, 1, "a scanner that didn't run doesn't open the gate");
+  assert.equal(verdict({ CODE: "" }).code === 0 && /::warning::.*didn't run/.test(verdict({ CODE: "" }).out), true, "a step that gave no result counts as not run");
 });

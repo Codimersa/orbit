@@ -5,6 +5,9 @@
   "baseBranch": "main",
   "devTool": "superpowers",
   "database": "",
+  "security": "",
+  "asvsLevel": 2,
+  "securityReview": "",
   "workItemTypes": {
     "story": "Product Backlog Item",
     "bug": "Bug",

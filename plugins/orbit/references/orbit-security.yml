@@ -1,0 +1,145 @@
+# Orbit security checks: on every pull request, three fixed tools look for
+#   - secrets in the new commits (gitleaks),
+#   - known vulnerabilities in the dependencies (osv-scanner),
+#   - risky code in the files the pull request changes (Semgrep's community rules).
+# They are not an AI review: the same input gives the same result.
+#
+# They start by warning. Findings show up as annotations and in the run's summary, and the
+# check stays green, so a repo with old problems isn't blocked on its first day. When the team
+# is ready, set BLOCK to "true" below: from then on a finding fails the check, and so does a
+# scanner that couldn't run.
+#
+# Each tool runs from a container image pinned to a digest, with the repo mounted read-only.
+# Semgrep downloads its rules from semgrep.dev and sends nothing about the repo (metrics off);
+# osv-scanner sends the names and versions of the dependencies to osv.dev.
+# To accept a finding on purpose, use the tool's own file, with the reason next to it:
+# .gitleaksignore, osv-scanner.toml, or a `nosemgrep` comment on the line.
+name: orbit-security
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+
+permissions:
+  contents: read
+
+env:
+  BLOCK: "false"
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Secrets in the new commits
+        id: secrets
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GITLEAKS: ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+        run: |
+          # gitleaks calls a range it can't find "no leaks", so check the commits are here first.
+          result=error
+          if git rev-parse --verify --quiet "$BASE_SHA^{commit}" >/dev/null && git rev-parse --verify --quiet "$HEAD_SHA^{commit}" >/dev/null; then
+            code=0
+            docker run --rm -v "$PWD:/repo:ro" \
+              -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' \
+              "$GITLEAKS" git /repo --log-opts="$BASE_SHA..$HEAD_SHA" --redact --verbose --no-banner --exit-code 2 || code=$?
+            case "$code" in 0) result=clean ;; 2) result=found ;; esac
+          else
+            echo "The pull request's commits aren't in this checkout."
+          fi
+          echo "result=$result" >> "$GITHUB_OUTPUT"
+
+      - name: Known vulnerabilities in the dependencies
+        id: dependencies
+        env:
+          OSV_SCANNER: ghcr.io/google/osv-scanner:v2.7.1@sha256:a70ffffc2bfd33482953e5d6b64c6fcdb30239717a07b0f0d3ab2859ce3e4cde
+        run: |
+          # Exit 1 is "found some"; 128 is "this repo has no lockfile or manifest to read".
+          code=0
+          docker run --rm -v "$PWD:/repo:ro" "$OSV_SCANNER" scan source --recursive /repo || code=$?
+          case "$code" in 0) result=clean ;; 1) result=found ;; 128) result=skipped ;; *) result=error ;; esac
+          echo "result=$result" >> "$GITHUB_OUTPUT"
+
+      - name: Risky code in the changed files
+        id: code
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          SEMGREP: docker.io/semgrep/semgrep:1.189.0@sha256:2408c330d17e5454690bb878ecbe48161ca20dca131c763128f0dc4b01e27d40
+        run: |
+          # Only the files this pull request adds or changes, so old code doesn't bury the new.
+          result=error
+          if git rev-parse --verify --quiet "$BASE_SHA^{commit}" >/dev/null && git rev-parse --verify --quiet "$HEAD_SHA^{commit}" >/dev/null; then
+            files=()
+            while IFS= read -r -d '' f; do
+              if [ -f "$f" ]; then files+=("$f"); fi
+            done < <(git diff --name-only -z --diff-filter=ACMR "$BASE_SHA...$HEAD_SHA")
+            if [ "${#files[@]}" -eq 0 ]; then
+              result=skipped
+            else
+              code=0
+              docker run --rm -v "$PWD:/repo:ro" -w /repo "$SEMGREP" \
+                semgrep scan --config p/default --metrics=off --disable-version-check --error -- "${files[@]}" || code=$?
+              case "$code" in 0) result=clean ;; 1) result=found ;; esac
+            fi
+          else
+            echo "The pull request's commits aren't in this checkout."
+          fi
+          echo "result=$result" >> "$GITHUB_OUTPUT"
+
+      - name: Verdict
+        if: always()
+        env:
+          SECRETS: ${{ steps.secrets.outputs.result }}
+          DEPENDENCIES: ${{ steps.dependencies.outputs.result }}
+          CODE: ${{ steps.code.outputs.result }}
+        run: |
+          fail=0
+          note() {
+            if [ "$BLOCK" = "true" ]; then
+              echo "::error::$1"
+              fail=1
+            else
+              echo "::warning::$1"
+            fi
+          }
+          # report <label> <result> <what a finding means>
+          report() {
+            case "${2:-error}" in
+              clean) row="nothing found" ;;
+              skipped) row="nothing to scan" ;;
+              found)
+                row="**findings**: see this step's log"
+                note "$3"
+                ;;
+              *)
+                row="**didn't run**"
+                note "$1: the scanner didn't run, so this check says nothing about it. The step's log says why."
+                ;;
+            esac
+            echo "| $1 | $row |" >> "$GITHUB_STEP_SUMMARY"
+          }
+          {
+            echo "## orbit-security"
+            echo
+            echo "| Check | Result |"
+            echo "|---|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+          report "Secrets" "$SECRETS" "Secrets: a new commit of this pull request has something that looks like a key, a token or a password. Take it out of the branch's history and rotate it: it has already left the machine."
+          report "Dependencies" "$DEPENDENCIES" "Dependencies: a dependency of this repo has a known vulnerability. The step's log lists each one with the version that fixes it."
+          report "Code" "$CODE" "Code: Semgrep flagged risky code in the files this pull request changes. The step's log has each finding with its file and line."
+          {
+            echo
+            if [ "$BLOCK" = "true" ]; then
+              echo "A finding, or a scanner that didn't run, fails this check."
+            else
+              echo "Warning only: this check stays green. Set \`BLOCK\` to \`\"true\"\` in the workflow to make findings fail it."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$fail"

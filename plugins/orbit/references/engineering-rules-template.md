@@ -61,6 +61,7 @@ The agent runs these before opening a PR; CI runs them too.
 - Secrets only in TODO (e.g. environment variables / vault). Never in code, tests or commits.
 - Input validation: TODO.
 - New dependencies: TODO (e.g. ask the tech lead; check license and maintenance).
+- Security check in CI (`orbit-security`): TODO (warning only, or blocking; who looks at its findings and by when).
 
 ## Pull requests
 

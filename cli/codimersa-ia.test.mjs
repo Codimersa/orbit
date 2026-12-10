@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { analyze, plan, apply, mergeSettings, buildRules, parseArgs, POSTGRES_SKILLS } from "./codimersa-ia.mjs";
+import { analyze, plan, apply, mergeSettings, buildRules, parseArgs, POSTGRES_SKILLS, SECURITY_GUIDES, SECURITY_REVIEW } from "./codimersa-ia.mjs";
 
 const CLI = fileURLToPath(new URL("./codimersa-ia.mjs", import.meta.url));
 const repo = (files = {}) => {
@@ -269,4 +269,149 @@ test("mergeSettings leaves auto-update as the repo decided: turned off, pinned t
   assert.equal(entry({ source: { source: "github", repo: "Codimersa/orbit" }, autoUpdate: false }).autoUpdate, false);
   assert.equal("autoUpdate" in entry({ source: { source: "github", repo: "Codimersa/orbit", ref: "orbit-v3.2.0" } }), false);
   assert.equal("autoUpdate" in entry({ source: { source: "directory", path: "/local" } }), false);
+});
+
+test("mergeSettings declares the OWASP security skills only for a repo that asks for them, pinned to a commit", () => {
+  const without = mergeSettings(null, "superpowers");
+  assert.equal(without.extraKnownMarketplaces["agent-security-playbook"], undefined);
+  assert.equal(without.enabledPlugins["code-security-skills@agent-security-playbook"], undefined);
+
+  const s = mergeSettings(null, "superpowers", "", "owasp");
+  assert.deepEqual(s.extraKnownMarketplaces["agent-security-playbook"], { source: { source: "github", repo: "OWASP/secure-agent-playbook", ref: SECURITY_GUIDES.ref } });
+  assert.match(SECURITY_GUIDES.ref, /^[0-9a-f]{40}$/, "a full commit, not a branch or a tag");
+  assert.equal(s.enabledPlugins["code-security-skills@agent-security-playbook"], true);
+  assert.equal(s.enabledPlugins["ai-security-skills@agent-security-playbook"], undefined, "only the code plugin");
+});
+
+test("mergeSettings keeps what a repo already decided about the security skills", () => {
+  const mine = { source: { source: "github", repo: "OWASP/secure-agent-playbook", ref: "0000000000000000000000000000000000000000" } };
+  const s = mergeSettings({ extraKnownMarketplaces: { "agent-security-playbook": mine }, enabledPlugins: { "code-security-skills@agent-security-playbook": false } }, "superpowers", "", "owasp");
+  assert.deepEqual(s.extraKnownMarketplaces["agent-security-playbook"], mine);
+  assert.equal(s.enabledPlugins["code-security-skills@agent-security-playbook"], false);
+});
+
+test("mergeSettings blocks the parts of the OWASP plugin the flow leaves alone, and nothing the flow uses", () => {
+  assert.equal(mergeSettings(null, "superpowers").permissions, undefined, "no rules for a repo that didn't ask for the guides");
+
+  const s = mergeSettings(null, "superpowers", "", "owasp");
+  assert.deepEqual(s.permissions.deny, SECURITY_GUIDES.deny);
+  const plugin = SECURITY_GUIDES.plugin.split("@")[0];
+  for (const rule of SECURITY_GUIDES.deny) assert.match(rule, new RegExp(`^(Skill|Agent)\\(${plugin}:[a-z-]+\\)$`), "with the plugin's name in front: the short name doesn't block an agent");
+  for (const left of ["secrets-scan", "api-security-review", "securability-engineering"]) assert.ok(SECURITY_GUIDES.deny.includes(`Skill(${plugin}:${left})`), left);
+  for (const used of ["security-guidance", "code-review-security", "prd-securability-enhancement"]) assert.ok(!SECURITY_GUIDES.deny.includes(`Skill(${plugin}:${used})`), used);
+});
+
+test("mergeSettings adds each block once and keeps the repo's own permission rules", () => {
+  const own = { permissions: { allow: ["Bash(npm test)"], deny: ["Read(./.env)", SECURITY_GUIDES.deny[0]] } };
+  const s = mergeSettings(own, "superpowers", "", "owasp");
+  assert.deepEqual(s.permissions.allow, ["Bash(npm test)"]);
+  assert.deepEqual(s.permissions.deny, ["Read(./.env)", ...SECURITY_GUIDES.deny]);
+  assert.deepEqual(mergeSettings(s, "superpowers", "", "owasp"), s, "a second run changes nothing");
+  assert.deepEqual(own.permissions.deny, ["Read(./.env)", SECURITY_GUIDES.deny[0]], "the repo's object isn't changed in place");
+});
+
+test("mergeSettings leaves out a block the repo allows by name", () => {
+  const wanted = SECURITY_GUIDES.deny[2];
+  const s = mergeSettings({ permissions: { allow: [wanted] } }, "superpowers", "", "owasp");
+  assert.deepEqual(s.permissions.deny, SECURITY_GUIDES.deny.filter((r) => r !== wanted));
+  assert.deepEqual(s.permissions.allow, [wanted]);
+});
+
+test("plan adds the security check next to the flow's check, and leaves one that is already there", () => {
+  const fresh = repo({ "package.json": { name: "x" } });
+  const added = plan(fresh, analyze(fresh), { devTool: "superpowers" }).find((i) => i.path === ".github/workflows/orbit-security.yml");
+  assert.equal(added.action, "create");
+  assert.match(added.content, /^name: orbit-security$/m);
+
+  const own = repo({ ".github/workflows/orbit-security.yml": "name: ours\n" });
+  assert.equal(plan(own, analyze(own), { devTool: "superpowers" }).find((i) => i.path === ".github/workflows/orbit-security.yml").action, "skip");
+});
+
+test("adopt --security owasp writes the key and declares the plugin; without the flag it does neither", () => {
+  const settings = (dir) => JSON.parse(readFileSync(join(dir, ".claude", "settings.json"), "utf8"));
+  const config = (dir) => JSON.parse(readFileSync(join(dir, ".claude", "orbit.json"), "utf8"));
+
+  const plain = repo({ "package.json": { name: "x" } });
+  run(["adopt", plain]);
+  assert.equal(config(plain).security, "");
+  assert.equal(config(plain).asvsLevel, 2);
+  assert.equal(settings(plain).enabledPlugins["code-security-skills@agent-security-playbook"], undefined);
+
+  const secured = repo({ "package.json": { name: "x" } });
+  const out = run(["adopt", secured, "--security", "owasp"]);
+  assert.equal(config(secured).security, "owasp");
+  assert.equal(settings(secured).enabledPlugins["code-security-skills@agent-security-playbook"], true);
+  assert.match(out, /code-security-skills/);
+  assert.doesNotMatch(run(["adopt", plain, "--dry-run"]), /code-security-skills/);
+});
+
+test("adopt keeps the security plugin of a repo whose config already says owasp", () => {
+  const dir = repo({ "package.json": { name: "x" }, ".claude/orbit.json": { security: "owasp" } });
+  run(["adopt", dir]);
+  const s = JSON.parse(readFileSync(join(dir, ".claude", "settings.json"), "utf8"));
+  assert.equal(s.enabledPlugins["code-security-skills@agent-security-playbook"], true);
+});
+
+test("adopt refuses a --security value it doesn't know", () => {
+  const dir = repo({ "package.json": { name: "x" } });
+  assert.throws(() => execFileSync("node", [CLI, "adopt", dir, "--security", "otra"], { encoding: "utf8", stdio: "pipe" }), /--security/);
+  assert.equal(existsSync(join(dir, ".claude", "orbit.json")), false, "nothing written");
+});
+
+test("mergeSettings declares Trail of Bits' differential review only for a repo that asks for it, pinned to a commit", () => {
+  const without = mergeSettings(null, "superpowers", "", "owasp");
+  assert.equal(without.extraKnownMarketplaces.trailofbits, undefined);
+  assert.equal(without.enabledPlugins["differential-review@trailofbits"], undefined);
+
+  const s = mergeSettings(null, "superpowers", "", "", "trailofbits");
+  assert.deepEqual(s.extraKnownMarketplaces.trailofbits, { source: { source: "github", repo: "trailofbits/skills", ref: SECURITY_REVIEW.ref } });
+  assert.match(SECURITY_REVIEW.ref, /^[0-9a-f]{40}$/, "a full commit, not a branch or a tag");
+  assert.deepEqual(Object.keys(s.enabledPlugins).filter((k) => k.endsWith("@trailofbits")), ["differential-review@trailofbits"], "one plugin of that marketplace's many");
+  assert.equal(s.enabledPlugins["differential-review@trailofbits"], true);
+  assert.equal(s.permissions, undefined, "no rule approves the skill for the team: each person is asked when it starts");
+});
+
+test("mergeSettings keeps what a repo already decided about the differential review", () => {
+  const mine = { source: { source: "github", repo: "trailofbits/skills", ref: "0000000000000000000000000000000000000000" } };
+  const s = mergeSettings({ extraKnownMarketplaces: { trailofbits: mine }, enabledPlugins: { "differential-review@trailofbits": false } }, "superpowers", "", "", "trailofbits");
+  assert.deepEqual(s.extraKnownMarketplaces.trailofbits, mine);
+  assert.equal(s.enabledPlugins["differential-review@trailofbits"], false);
+});
+
+test("adopt --security-review trailofbits writes the key and declares the plugin, on its own or next to the OWASP guides", () => {
+  const settings = (dir) => JSON.parse(readFileSync(join(dir, ".claude", "settings.json"), "utf8"));
+  const config = (dir) => JSON.parse(readFileSync(join(dir, ".claude", "orbit.json"), "utf8"));
+
+  const plain = repo({ "package.json": { name: "x" } });
+  run(["adopt", plain]);
+  assert.equal(config(plain).securityReview, "");
+  assert.equal(settings(plain).enabledPlugins["differential-review@trailofbits"], undefined);
+
+  const deep = repo({ "package.json": { name: "x" } });
+  const out = run(["adopt", deep, "--security-review", "trailofbits"]);
+  assert.equal(config(deep).securityReview, "trailofbits");
+  assert.equal(config(deep).security, "", "the two keys don't depend on each other");
+  assert.equal(settings(deep).enabledPlugins["differential-review@trailofbits"], true);
+  assert.equal(settings(deep).enabledPlugins["code-security-skills@agent-security-playbook"], undefined);
+  assert.match(out, /differential-review/);
+  assert.doesNotMatch(run(["adopt", plain, "--dry-run"]), /differential-review/);
+
+  const both = repo({ "package.json": { name: "x" } });
+  run(["adopt", both, "--security", "owasp", "--security-review", "trailofbits"]);
+  assert.equal(settings(both).enabledPlugins["differential-review@trailofbits"], true);
+  assert.equal(settings(both).enabledPlugins["code-security-skills@agent-security-playbook"], true);
+  assert.deepEqual(settings(both).permissions.deny, SECURITY_GUIDES.deny);
+});
+
+test("adopt keeps the differential review of a repo whose config already asks for it", () => {
+  const dir = repo({ "package.json": { name: "x" }, ".claude/orbit.json": { securityReview: "trailofbits" } });
+  run(["adopt", dir]);
+  const s = JSON.parse(readFileSync(join(dir, ".claude", "settings.json"), "utf8"));
+  assert.equal(s.enabledPlugins["differential-review@trailofbits"], true);
+});
+
+test("adopt refuses a --security-review value it doesn't know", () => {
+  const dir = repo({ "package.json": { name: "x" } });
+  assert.throws(() => execFileSync("node", [CLI, "adopt", dir, "--security-review", "otra"], { encoding: "utf8", stdio: "pipe" }), /--security-review/);
+  assert.equal(existsSync(join(dir, ".claude", "orbit.json")), false, "nothing written");
 });

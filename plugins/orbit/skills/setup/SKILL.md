@@ -62,7 +62,7 @@ End with what is theirs:
 
 Read `.claude/orbit.json` and `.claude/orbit.local.json`, then skip steps 2, 3, 4 and 4b, except what's named here. Don't change any file the team commits (`.claude/orbit.json`, `.claude/settings.json`, `.mcp.json`, `.gitignore`, `.graphifyignore`): if one of them needs a change, say so for the tech lead.
 
-Check only these rows of step 5: Azure DevOps MCP (check Node only if it doesn't respond); GitHub CLI; Git identity; Superpowers or Spec Kit (the one in `devTool`, taking `.claude/orbit.local.json` first; with Spec Kit, its constitution row too); Test gate; Postgres skills; Orbit's updates; Code graph. And three things of their own, as three more rows of the same table:
+Check only these rows of step 5: Azure DevOps MCP (check Node only if it doesn't respond); GitHub CLI; Git identity; Superpowers or Spec Kit (the one in `devTool`, taking `.claude/orbit.local.json` first; with Spec Kit, its constitution row too); Test gate; Postgres skills; Security guides; Deep security review; Secrets scanner; Orbit's updates; Code graph. And three things of their own, as three more rows of the same table:
 
 1. **Access to the repo on GitHub**: `gh repo view <repository> --json viewerPermission` shows `WRITE` or more. This is what tells whether the active `gh` account is the right one: `gh auth status` succeeds with any account. If the permission is lower or the repo isn't found and `gh auth status` lists another account, the step is `gh auth switch --user <the other account>`; they run it. With a single account, they ask for access to the repo.
 2. **The team's rules**: the `rules` file exists; tell them to read it before the first story. If it still has `TODO` markers, say the tech lead hasn't finished it.
@@ -140,6 +140,8 @@ If `.claude/orbit.json` is missing, create it from the template. If it exists bu
 10. **Design system** (`design`, default `DESIGN.md` at the repo root): only for a repo with a user interface; ask if you can't tell from the code. If the file doesn't exist, offer to copy the skeleton (`${CLAUDE_PLUGIN_ROOT}/references/DESIGN.md`, in the [DESIGN.md format](https://github.com/google-labs-code/design.md)). Don't fill it in: the first epic with an interface defines it in `/orbit:create-epic` (UI design stage), with the PO and the designer, and the tech lead approves it. Until its `TODO` markers are gone, say in the summary that the design system isn't defined, and that `take-task` won't invent colors, fonts or components meanwhile. Save `design` in the configuration only if the team chose another path. With no interface, skip this step and leave `design` out.
 
 11. **Database** (`database`): `postgres` when the repo's code talks to PostgreSQL, empty otherwise. If the key is missing or empty, look in the repo's own files: a PostgreSQL driver in the dependencies (`pg`, `postgres`, `psycopg`, `asyncpg`, `pgx`, `Npgsql`, `org.postgresql`, the `pg` gem), `provider = "postgresql"` in a Prisma schema, or a `postgres` image in a compose file. Say what you found and confirm it with the user; with no sign of it, leave it empty without asking. With `postgres`, step 4 declares the Postgres skills, `create-epic` gives them to the architect and `take-task` reads them for a story that changes the schema or writes SQL. For any other database nothing changes.
+12. **Security guides** (`security`, `asvsLevel`): `owasp` to give the agents OWASP's security guides, empty otherwise. If the key is missing or empty, ask once whether the team wants them, saying what they are: security requirements, guidance and a code review based on OWASP ASVS, used only for the epics and stories that touch a sensitive surface (input that comes from outside, sign-in, permissions, secrets, files, personal or financial data). Before they answer, say what turning it on brings besides the three skills this flow uses, because the plugin comes whole: `security-guidance`, which this flow uses, also starts on its own in most coding sessions of the repo and adds its text to them; `securability-engineering` starts on its own too and sets its own limits and conventions for the code; `secrets-scan` runs scanners without hiding the values they find and can leave a report with them in the working folder; and `api-security-review` includes requests meant to be sent to a running API. This flow never uses those last three, and step 4 blocks them in the repo's settings so the agent can't start them on its own in any session of the repo; a person who types a skill's command still gets it. With a "yes", ask the level too and write it in `asvsLevel`: 1 is the minimum for any application, 2 is the usual one for a system that handles personal data or money, 3 is for systems where a failure is critical. Suggest 2 when the project's context page or the repo shows personal or financial data, and 1 otherwise. With `owasp`, step 4 declares the plugin, `create-epic` adds security requirements to the PRD and `take-task` reads the guidance and reviews the branch before the pull request. Empty changes nothing else: step 4's security check and the Security line of every pull request don't depend on this key.
+13. **Deep security review** (`securityReview`): `trailofbits` to give the agents Trail of Bits' differential review, empty otherwise. If the key is missing or empty, ask once whether the team wants it, saying what it is: a security review of a change that reads the git history for checks that were removed and bugs that came back, counts who calls the code that changed, looks for changed code without tests and models what an attacker could do with it. `take-task` adds it before the pull request of a high-risk story (one that changes sign-in or sessions, who is allowed to do what, money or payments, cryptography or secrets, or that removes or weakens a check), and `/orbit:security-review` uses it on a pull request, a branch or a commit range. Before they answer, say what comes with it: the skill asks for approval when it starts, and once approved the agent runs shell commands and writes files without asking while that review lasts; it writes its report as a file (this flow sends it to `.orbit/security/`, which git ignores); and its examples and its list of patterns come from smart-contract audits, so in another kind of system the method applies and many of the patterns don't. Suggest it for a repo that handles money, sign-in or personal data, and leave it empty otherwise. With `trailofbits`, step 4 declares the plugin. It doesn't depend on `security`: a repo can have either, both or neither.
 
 Add `.claude/orbit.local.json`, `.claude/settings.local.json`, `.orbit/` (the local copy of the wiki that `/orbit:context` brings) and `.metrics/` (the reports of `ub-mode`'s quality tools) to `.gitignore` if missing. If the dev tool is `superpowers`, add `docs/superpowers/` and `.superpowers/` too: plans and execution notes are each dev's working files, not part of the PR.
 
@@ -197,7 +199,47 @@ So that everyone who opens the repo gets the same plugins, create or complete `.
 
   The `ref` is one commit, on purpose: it's someone else's text and the agent follows it, so the team gets the version that was read, not whatever that repo has today. Write it exactly as above; a newer commit arrives with an update of this plugin. A commit as `ref` needs Claude Code 2.1.324 or later. If the repo already declares this marketplace, or has the plugin set to `false`, leave both as they are.
 
-Also offer to add the flow's GitHub check: copy `${CLAUDE_PLUGIN_ROOT}/references/orbit-checks.yml` to `.github/workflows/orbit-checks.yml` if it doesn't exist.
+- If `security` is `owasp`, add OWASP's security skills too: the `code-security-skills` plugin of the Secure Agent Playbook, an OWASP project under the CC BY 4.0 license. It ships skills, reference files (ASVS and other OWASP standards) and review agents, and no hooks or servers. This flow uses three of its skills: `prd-securability-enhancement`, `security-guidance` and `code-review-security`.
+
+  ```json
+  {
+    "extraKnownMarketplaces": {
+      "agent-security-playbook": { "source": { "source": "github", "repo": "OWASP/secure-agent-playbook", "ref": "65d4efd2cd0b081d52101e9708792b944e4ddebb" } }
+    },
+    "enabledPlugins": { "code-security-skills@agent-security-playbook": true },
+    "permissions": {
+      "deny": [
+        "Skill(code-security-skills:secrets-scan)",
+        "Skill(code-security-skills:api-security-review)",
+        "Skill(code-security-skills:securability-engineering)",
+        "Agent(code-security-skills:api-security-reviewer)",
+        "Agent(code-security-skills:code-security-reviewer)"
+      ]
+    }
+  }
+  ```
+
+  The `deny` rules stop the agent from starting, on its own, the three skills this flow leaves alone (step 2.12 says why) and the two review agents that carry them. Write them exactly as above, with the plugin's name in front: the short name doesn't block an agent. Add the ones that are missing and keep every other rule the repo has. A rule the repo has in `permissions.allow` is the team's decision: don't add it to `deny`, and say so. Tell the tech lead what the rules don't do: a person who types a skill's command (`/code-security-skills:secrets-scan`) still gets it.
+
+  The `ref` is one commit, for the same reason as the Postgres skills: the agent follows that text, so the team gets the version that was read. Write it exactly as above; a newer commit arrives with an update of this plugin, and it needs Claude Code 2.1.324 or later. Don't enable the playbook's other plugin, `ai-security-skills`: it tests AI agents and isn't for a product repo. The plugin can't be installed in parts: step 2.12 says what else comes with it, and the rules above block what this flow leaves alone. If the repo already declares this marketplace, or has the plugin set to `false`, leave both as they are.
+
+- If `securityReview` is `trailofbits`, add Trail of Bits' differential review too: the `differential-review` plugin of their skills marketplace, under the CC BY-SA 4.0 license. It ships one skill, one command and one agent, and no hooks, servers or scripts.
+
+  ```json
+  {
+    "extraKnownMarketplaces": {
+      "trailofbits": { "source": { "source": "github", "repo": "trailofbits/skills", "ref": "149d7b21f4067765b82e67029730b42d228ef4b4" } }
+    },
+    "enabledPlugins": { "differential-review@trailofbits": true }
+  }
+  ```
+
+  The `ref` is one commit, for the same reason as the other two: the team gets the version that was read. Write it exactly as above; it needs Claude Code 2.1.324 or later. Enable only that plugin: the marketplace has many others, some with hooks, and none of them is part of this flow. Don't add a rule for its skill to `permissions.allow`: it asks each person before it starts, and after that question it asks nothing else (step 2.13), so the question stays. If the repo already declares this marketplace, or has the plugin set to `false`, leave both as they are.
+
+Also offer to add the flow's GitHub checks, each one only if its file doesn't exist:
+
+- `${CLAUDE_PLUGIN_ROOT}/references/orbit-checks.yml` to `.github/workflows/orbit-checks.yml`.
+- `${CLAUDE_PLUGIN_ROOT}/references/orbit-security.yml` to `.github/workflows/orbit-security.yml`. Say what it is before copying it: on every pull request it looks for secrets in the new commits (gitleaks), known vulnerabilities in the dependencies (osv-scanner) and risky code in the changed files (Semgrep's community rules). They are fixed tools, not an AI review. It starts by warning and never fails a pull request until the team sets `BLOCK` to `"true"` in the file. It runs public container images, pinned to a digest, on GitHub's runners; osv-scanner sends the names and versions of the dependencies to osv.dev and nothing else about the repo leaves it. It doesn't depend on the `security` key.
 
 ## 4b. Code graph (optional)
 
@@ -229,6 +271,10 @@ Check each one and report with a table (requirement, status, how to fix). Don't 
 | Git identity (devs) | `git config user.email` is the work email (ask the dev if you can't tell; a personal address such as a Gmail one isn't), so commits are attributed correctly. Don't print the address in the report. Work items are assigned with the MCP's signed-in account, not this email. | `git config user.email <work email>` in this repo. |
 | Orbit's updates | The `codimersa` entry under `extraKnownMarketplaces` in the repo's `.claude/settings.json` has `"autoUpdate": true`. Nothing to check when that entry is a local folder or has a `ref`. | Step 4, by the tech lead. Without it a new version arrives only by hand, in this order: `claude plugin marketplace update codimersa`, then `claude plugin update orbit@codimersa`, then restart Claude Code. The second command alone answers "already at the latest version", because it compares with this machine's copy of the marketplace. A person can also turn it on for their own machine: `/plugin`, **Marketplaces**, `codimersa`, auto-update. |
 | GitHub check | `.github/workflows/orbit-checks.yml` exists. | Step 4. |
+| Security check | `.github/workflows/orbit-security.yml` exists. Say whether it only warns or `BLOCK` is `"true"`. | Step 4. Without it nothing looks for secrets, vulnerable dependencies or risky code in a pull request, except the repo's own CI. |
+| Security guides (if `security` = `owasp`) | The `security-guidance` skill is available (it may show a prefix, `code-security-skills:`), and the repo's `.claude/settings.json` has step 4's five `deny` rules (say which are missing, or which the team moved to `allow`). | It comes from the repo's `.claude/settings.json` (step 4): accept the plugins Claude Code offers when the repo opens, or `/plugin install code-security-skills@agent-security-playbook`, and restart. If its marketplace doesn't load, update Claude Code (a pinned commit needs 2.1.324 or later). Without it, `create-epic` and `take-task` say so and go on without the guides. |
+| Deep security review (if `securityReview` = `trailofbits`) | The `differential-review` skill is available (it may show a prefix, `differential-review:`). | It comes from the repo's `.claude/settings.json` (step 4): accept the plugins Claude Code offers when the repo opens, or `/plugin install differential-review@trailofbits`, and restart. If its marketplace doesn't load, update Claude Code (a pinned commit needs 2.1.324 or later). Without it, `take-task` and `/orbit:security-review` say so and go on with the review they have. |
+| Secrets scanner (devs, optional) | `command -v gitleaks` succeeds. | Install `gitleaks` with the machine's package manager (`brew install gitleaks` on macOS). Without it, `take-task` reads the branch's changes for secrets by eye before pushing, and the security check in CI is the one that scans. |
 | Flow guard | Nothing to check: the plugin's hook blocks the agent from moving a story to `ready` (except on a machine with the PO role, for `/orbit:assign`) or `closed`, and from writing closing keywords before `AB#`, and tells it when the board didn't keep a state change. Mention it so nobody is surprised. | — |
 | Test gate | `testCommand` in `.claude/orbit.json` isn't empty. | Step 2.9. Without it, nothing stops a PR opened with failing tests except the repo's own CI. |
 | Design system (repos with an interface) | The `design` file (default `DESIGN.md`) exists, has no `TODO` and `npx @google/design.md lint <design>` exits `0`. | Step 2.10 for the skeleton; the first epic with an interface defines it. |

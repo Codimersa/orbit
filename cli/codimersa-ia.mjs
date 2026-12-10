@@ -27,6 +27,46 @@ export const POSTGRES_SKILLS = {
   ref: "ee947cd12621396d9d77f3d85746ab3196113164",
   plugin: "postgres-best-practices@postgres-skills",
 };
+// OWASP's Secure Agent Playbook (CC BY 4.0): security requirements, guidance and code review
+// based on ASVS. Same care as above, for the same reason: it is pinned to the commit whose
+// skills, plays, agents and templates were read. The plugin installs whole, and that reading
+// found parts this flow leaves alone: a secrets scan that doesn't hide what it finds, an API
+// review with requests for a running system, and a code-generation skill with its own
+// conventions. setup (step 2.12) tells the team before turning it on and take-task tells the
+// agent not to use them, and the `deny` rules below stop it from starting them on its own;
+// read those parts again before moving this pin. Only the code plugin;
+// the playbook's other plugin tests AI agents and carries attack strings a product repo has no
+// use for.
+export const SECURITY_GUIDES = {
+  marketplace: "agent-security-playbook",
+  repo: "OWASP/secure-agent-playbook",
+  ref: "65d4efd2cd0b081d52101e9708792b944e4ddebb",
+  plugin: "code-security-skills@agent-security-playbook",
+  // What the agent may not start on its own in a repo with the guides: the three skills this
+  // flow leaves alone and the two agents that carry them. Tried on Claude Code 2.1.341: a rule
+  // needs the plugin's name in front (the short name doesn't block an agent), it holds inside
+  // subagents, and it doesn't stop a person who types the skill's command.
+  deny: [
+    "Skill(code-security-skills:secrets-scan)",
+    "Skill(code-security-skills:api-security-review)",
+    "Skill(code-security-skills:securability-engineering)",
+    "Agent(code-security-skills:api-security-reviewer)",
+    "Agent(code-security-skills:code-security-reviewer)",
+  ],
+};
+// Trail of Bits' differential review (CC BY-SA 4.0): a security review of a change that reads
+// its git history, counts who calls what it touches and models an attacker. Pinned to the
+// commit whose plugin was read whole: one skill, one command, one agent; no hooks, servers or
+// scripts. Only that plugin of the marketplace's many. Its skill asks before it starts, and
+// once approved the agent runs shell commands and writes files without asking, so no rule here
+// approves it for the team. It writes a report file and its examples come from smart-contract
+// audits; setup (step 2.13) says so and take-task and security-review say where the report goes.
+export const SECURITY_REVIEW = {
+  marketplace: "trailofbits",
+  repo: "trailofbits/skills",
+  ref: "149d7b21f4067765b82e67029730b42d228ef4b4",
+  plugin: "differential-review@trailofbits",
+};
 
 // ---------- small helpers ----------
 const read = (p) => readFileSync(p, "utf8");
@@ -88,7 +128,7 @@ export function parseArgs(argv) {
   }
   return out;
 }
-const VALUE_FLAGS = new Set(["project", "dev-tool", "org", "dir"]);
+const VALUE_FLAGS = new Set(["project", "dev-tool", "org", "dir", "security", "security-review"]);
 
 // ---------- analysis ----------
 // Reads the repo's own files and returns what it can tell for sure. Unknown stays null:
@@ -285,7 +325,7 @@ export function buildRules(template, a, today) {
 }
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 
-export function mergeSettings(existing, devTool, database = "") {
+export function mergeSettings(existing, devTool, database = "", security = "", securityReview = "") {
   const s = existing ? structuredClone(existing) : {};
   s.extraKnownMarketplaces = {
     ...s.extraKnownMarketplaces,
@@ -306,16 +346,31 @@ export function mergeSettings(existing, devTool, database = "") {
     s.extraKnownMarketplaces[POSTGRES_SKILLS.marketplace] ??= { source: { source: "github", repo: POSTGRES_SKILLS.repo, ref: POSTGRES_SKILLS.ref } };
     s.enabledPlugins[POSTGRES_SKILLS.plugin] ??= true;
   }
+  if (security === "owasp") {
+    s.extraKnownMarketplaces[SECURITY_GUIDES.marketplace] ??= { source: { source: "github", repo: SECURITY_GUIDES.repo, ref: SECURITY_GUIDES.ref } };
+    s.enabledPlugins[SECURITY_GUIDES.plugin] ??= true;
+    // Each block is added once, next to the repo's own rules. One the repo moved to `allow` stays there.
+    const deny = s.permissions?.deny ?? [];
+    const allow = s.permissions?.allow ?? [];
+    s.permissions = { ...s.permissions, deny: [...deny, ...SECURITY_GUIDES.deny.filter((rule) => !deny.includes(rule) && !allow.includes(rule))] };
+  }
+  if (securityReview === "trailofbits") {
+    s.extraKnownMarketplaces[SECURITY_REVIEW.marketplace] ??= { source: { source: "github", repo: SECURITY_REVIEW.repo, ref: SECURITY_REVIEW.ref } };
+    s.enabledPlugins[SECURITY_REVIEW.plugin] ??= true;
+  }
   return s;
 }
 
-export function buildConfig(a, { project, devTool }) {
+export function buildConfig(a, { project, devTool, security, securityReview }) {
   const c = JSON.parse(read(join(REFS, "config-example.json")));
   c.project = project || "";
   c.repository = a.repository;
   c.baseBranch = a.baseBranch;
   c.devTool = devTool;
   c.database = databaseKey(a);
+  // A team's decision, never detected: the --security and --security-review flags here, or /orbit:setup lead.
+  c.security = security || "";
+  c.securityReview = securityReview || "";
   // The CLI can't read the board: /orbit:setup detects the real states, types and wiki.
   c.workItemTypes = { story: "", bug: "", task: "Task" };
   c.states = {};
@@ -338,7 +393,11 @@ export function plan(dir, a, opts) {
   };
   const json = (o) => JSON.stringify(o, null, 2) + "\n";
 
-  add(".claude/settings.json", json(mergeSettings(readJson(join(dir, ".claude", "settings.json")), opts.devTool, databaseKey(a))), { merge: true });
+  // What the team chose stays chosen: a repo whose config already says owasp or trailofbits keeps its plugin.
+  const chosen = readJson(join(dir, ".claude", "orbit.json"));
+  const security = opts.security || chosen?.security || "";
+  const securityReview = opts.securityReview || chosen?.securityReview || "";
+  add(".claude/settings.json", json(mergeSettings(readJson(join(dir, ".claude", "settings.json")), opts.devTool, databaseKey(a), security, securityReview)), { merge: true });
   // A repo set up when the plugin was called orbita (2.x) or ai-flow: don't give it a second
   // configuration or a second check. /orbit:setup renames the old files.
   const old = (rel, ...was) => {
@@ -349,6 +408,7 @@ export function plan(dir, a, opts) {
   add("docs/flow/story-contract.md", read(join(REFS, "story-contract.md")));
   add("docs/flow/engineering-rules.md", buildRules(read(join(REFS, "engineering-rules-template.md")), a, today));
   old(".github/workflows/orbit-checks.yml", ".github/workflows/orbita-checks.yml", ".github/workflows/ai-flow-checks.yml") || add(".github/workflows/orbit-checks.yml", read(join(REFS, "orbit-checks.yml")));
+  add(".github/workflows/orbit-security.yml", read(join(REFS, "orbit-security.yml")));
 
   const ignore = has(dir, ".gitignore") ? read(join(dir, ".gitignore")) : "";
   const wanted = [".claude/orbit.local.json", ".claude/settings.local.json", "_bmad-output/", "graphify-out/", "docs/superpowers/", ".superpowers/", ".orbit/", ".metrics/"].filter((l) => !ignore.split("\n").includes(l));
@@ -391,6 +451,10 @@ function report(a, items, dryRun) {
   const label = { create: "crear   ", update: "ajustar ", skip: "dejar   " };
   for (const it of items) say(`  ${label[it.action]} ${it.path}${it.why ? `  (${translate(it.why)})` : ""}`);
   if (databaseKey(a)) say(`  Nota: el repo usa PostgreSQL, así que .claude/settings.json declara el plugin ${POSTGRES_SKILLS.plugin.split("@")[0]}: guías de Postgres de ${POSTGRES_SKILLS.repo}, fijadas a un commit ya revisado.`);
+  const wrote = (path) => items.find((i) => i.path === path && i.action !== "skip");
+  if (wrote(".claude/settings.json")?.content.includes(`"${SECURITY_GUIDES.plugin}"`)) say(`  Nota: .claude/settings.json declara el plugin ${SECURITY_GUIDES.plugin.split("@")[0]}: guías de seguridad de OWASP (ASVS), de ${SECURITY_GUIDES.repo}, fijadas a un commit ya revisado. También bloquea las partes del plugin que el flujo no usa, para que el agente no las inicie por su cuenta.`);
+  if (wrote(".claude/settings.json")?.content.includes(`"${SECURITY_REVIEW.plugin}"`)) say(`  Nota: .claude/settings.json declara el plugin ${SECURITY_REVIEW.plugin.split("@")[0]}: la revisión profunda de Trail of Bits, de ${SECURITY_REVIEW.repo}, fijada a un commit ya revisado. Pide permiso al empezar; después corre comandos y escribe archivos sin preguntar.`);
+  if (wrote(".github/workflows/orbit-security.yml")) say(`  Nota: orbit-security.yml revisa secretos, dependencias y código en cada PR. Empieza solo avisando: no bloquea un PR hasta que el equipo ponga BLOCK en "true" dentro del archivo.`);
 }
 const translate = (why) => ({ "already exists": "ya existe", "already up to date": "ya está al día" })[why] ?? why;
 
@@ -421,8 +485,10 @@ function adopt(args) {
   const dir = resolve(args._[1] ?? ".");
   if (!existsSync(dir) || !statSync(dir).isDirectory()) fail(`No existe la carpeta ${dir}`);
   const devTool = devToolFlag(args);
+  const security = securityFlag(args);
+  const securityReview = securityReviewFlag(args);
   const a = analyze(dir);
-  const items = plan(dir, a, { project: args.flags.project, devTool, force: !!args.flags.force });
+  const items = plan(dir, a, { project: args.flags.project, devTool, security, securityReview, force: !!args.flags.force });
   const dryRun = !!args.flags["dry-run"];
   if (!dryRun) apply(dir, items);
   report(a, items, dryRun);
@@ -437,6 +503,8 @@ function create(args) {
   if (existsSync(dir)) fail(`Ya existe ${dir}. Para un repo que ya existe usa: codimersa-ia adopt ${dir}`);
   const org = args.flags.org ?? "Codimersa";
   const devTool = devToolFlag(args);
+  const security = securityFlag(args);
+  const securityReview = securityReviewFlag(args);
   const github = !!args.flags.github;
   if (github && sh("gh", ["auth", "status"]) === null) fail("Para crear el repo en GitHub necesitas `gh auth login` con tu cuenta de Codimersa.");
 
@@ -446,7 +514,7 @@ function create(args) {
 
   const a = analyze(dir);
   if (github) a.repository = `${org}/${name}`;
-  const items = plan(dir, a, { project: args.flags.project, devTool });
+  const items = plan(dir, a, { project: args.flags.project, devTool, security, securityReview });
   apply(dir, items);
 
   sh("git", ["add", "-A"], dir);
@@ -466,6 +534,18 @@ function create(args) {
   printList("Siguientes pasos", steps);
 }
 
+function securityFlag(args) {
+  const s = args.flags.security;
+  if (s === undefined) return "";
+  if (s !== "owasp") fail("--security solo acepta owasp.");
+  return s;
+}
+function securityReviewFlag(args) {
+  const s = args.flags["security-review"];
+  if (s === undefined) return "";
+  if (s !== "trailofbits") fail("--security-review solo acepta trailofbits.");
+  return s;
+}
 function devToolFlag(args) {
   const t = args.flags["dev-tool"] ?? "superpowers";
   if (!["superpowers", "spec-kit"].includes(t)) fail("--dev-tool debe ser superpowers o spec-kit.");
@@ -490,6 +570,9 @@ const HELP = `codimersa-ia: prepara un repo para el flujo orbit
 Opciones de los dos comandos
   --project "<nombre>"     Proyecto de Azure DevOps. Si no lo pasas, /orbit:setup lo pregunta.
   --dev-tool <herramienta> superpowers (por defecto) o spec-kit
+  --security owasp         Declara las guías de seguridad de OWASP (ASVS), fijadas a un commit ya revisado
+  --security-review trailofbits
+                           Declara la revisión profunda de Trail of Bits (differential-review), fijada a un commit ya revisado
 
 Solo para new
   --github                 Crea también el repo privado en GitHub y lo sube
