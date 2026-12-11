@@ -83,7 +83,8 @@ const taskType = String(config.workItemTypes?.task || "Task").toLowerCase();
 
 // --- work item type cache (per project, in the temp dir) ---
 const cacheDir = join(process.env.ORBIT_GUARD_CACHE || tmpdir(), "orbit-guard");
-const cacheFile = join(cacheDir, createHash("sha1").update(dir).digest("hex").slice(0, 16) + ".json");
+const keyOf = (folder) => createHash("sha1").update(folder).digest("hex").slice(0, 16);
+const cacheFile = join(cacheDir, keyOf(dir) + ".json");
 const readCache = () => {
   try {
     return JSON.parse(readFileSync(cacheFile, "utf8"));
@@ -121,9 +122,28 @@ const statesWritten = (root) => {
 
 // --- test receipt: the working tree's hash when `testCommand` last passed ---
 const testCommand = typeof config.testCommand === "string" ? config.testCommand.trim().replace(/\s+/g, " ") : "";
-const receiptFile = cacheFile.replace(/\.json$/, ".tests.json");
+// The code a pass speaks for is the git working tree the command runs in. That is `dir`, except in a
+// worktree whose branch doesn't carry the config: the search above then finds the main checkout's
+// (Claude Code puts worktrees inside the repo, in .claude/worktrees/), and the main checkout's files
+// say nothing about the worktree's. Asked only when a test run or a pull request needs it.
+const topOf = (folder) => {
+  try {
+    return execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd: folder, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  } catch {
+    return null;
+  }
+};
+let codeDirFound;
+const codeDir = () => {
+  if (codeDirFound === undefined) {
+    const here = topOf(starts[0]);
+    codeDirFound = here && here !== topOf(dir) ? here : dir;
+  }
+  return codeDirFound;
+};
+const receiptFile = () => join(cacheDir, keyOf(codeDir()) + ".tests.json");
 const git = (args, env) =>
-  execFileSync("git", args, { cwd: dir, env: { ...process.env, ...env }, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  execFileSync("git", args, { cwd: codeDir(), env: { ...process.env, ...env }, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
 // Hash of every tracked and untracked (not ignored) file as it is on disk, staged or not.
 // Uses a throwaway index, so the dev's staging area isn't touched. null = not a git repo.
 const treeHash = () => {
@@ -162,7 +182,7 @@ if (input.hook_event_name === "PostToolUse" && tool === "Bash") {
     const tree = treeHash();
     if (tree) {
       try {
-        writeFileSync(receiptFile, JSON.stringify({ tree, at: new Date().toISOString() }));
+        writeFileSync(receiptFile(), JSON.stringify({ tree, at: new Date().toISOString() }));
       } catch {}
     }
   }
@@ -172,7 +192,7 @@ if (input.hook_event_name === "PostToolUse" && tool === "Bash") {
 // --- PostToolUseFailure on Bash: the test command failed, so an earlier pass no longer counts ---
 if (input.hook_event_name === "PostToolUseFailure") {
   if (tool === "Bash" && testCommand && String(args.command || "").replace(/\s+/g, " ").includes(testCommand)) {
-    rmSync(receiptFile, { force: true });
+    rmSync(receiptFile(), { force: true });
   }
   allow();
 }
@@ -220,7 +240,7 @@ if (tool === "Bash") {
     if (tree) {
       let receipt = null;
       try {
-        receipt = JSON.parse(readFileSync(receiptFile, "utf8"));
+        receipt = JSON.parse(readFileSync(receiptFile(), "utf8"));
       } catch {}
       if (!receipt) {
         block(`run the tests before opening the pull request: \`${testCommand}\`, on its own (no \`;\`, pipes or \`|| true\`), and open the PR only if it passes.`);

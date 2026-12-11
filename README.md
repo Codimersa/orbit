@@ -11,7 +11,7 @@ Orbit es el plugin de Claude Code de Codimersa para entregar software con ayuda 
 | 1 | PO / PM | Guarda la idea en la Wiki, aunque esté a medias. | `/orbit:idea` |
 | 2 | PO / PM | La convierte en PRD, diseño, arquitectura e historias, y aprueba cada etapa. | `/orbit:create-epic` |
 | 3 | PO | Libera la historia: la pasa a **To-Do** y la asigna a un dev. | `/orbit:assign` o Boards |
-| 4 | Dev | Aprueba el plan. Claude crea las Tasks y la rama, implementa con TDD y abre el PR. | `/orbit:take-task` |
+| 4 | Dev | Confirma el worktree y aprueba el plan. Claude crea la rama y las Tasks, implementa con TDD y abre el PR. | `/orbit:take-task` |
 | 5 | Otra persona | Revisa y aprueba el PR. | GitHub |
 | 6 | Dev | Pasa lo ya mergeado a **Ready for testing** y avisa al PO. | `/orbit:sync` |
 | 7 | PO | Prueba la historia y la pasa a **Done**. | Boards |
@@ -78,7 +78,7 @@ Conviene saber:
 | `/orbit:idea [título o texto]` | PO / PM | Guarda una idea en la Wiki, o retoma una que quedó en borrador. No crea nada en Boards. |
 | `/orbit:create-epic <idea>` | PO / PM | Idea → PRD → diseño → arquitectura → historias. Publica los documentos y las pantallas del diseño en la Wiki, y las historias en Boards, como borrador. |
 | `/orbit:assign <id> [persona]` | PO | Revisa la historia contra el contrato, la pasa a **To-Do** y la asigna. Solo funciona en la máquina del PO. |
-| `/orbit:take-task <id>` | Dev | Toma una historia o un bug: plan, Tasks, rama, TDD y PR con `AB#<id>`. Un bug empieza por un test que reproduce el fallo. |
+| `/orbit:take-task <id>` | Dev | Toma una historia o un bug: plan, Tasks, rama, TDD y PR con `AB#<id>`. Trabaja cada historia en su propio worktree de git y pregunta siempre antes de crearlo, para que el checkout principal quede libre. Un bug empieza por un test que reproduce el fallo. |
 | `/orbit:sync` | Dev | Pasa tus historias y bugs ya mergeados a **Ready for testing**, con un comentario para el PO. |
 | `/orbit:ub-mode` | Dev | Los principios de ingeniería de Uncle Bob. `take-task` ya los aplica; este comando sirve para cualquier otro cambio. |
 | `/orbit:check-docs` | Dev / tech lead | Revisa que `AGENTS.md`, `CLAUDE.md` y el README sigan describiendo el proyecto como es. Corrige solo lo que apruebes. |

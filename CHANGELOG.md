@@ -8,6 +8,28 @@ Changes to the `orbit` plugin (Orbit), called `ai-flow` until 1.18.2 and `orbita
 
 Each release updates the version in `plugins/orbit/.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json` and `package.json` (all the same), adds an entry here and gets a git tag `orbit-v<version>` (`orbita-v<version>` in 2.x, `ai-flow-v<version>` up to 1.18.2).
 
+## [3.6.0] - 2026-12-11
+
+Worktrees and the code graph. `take-task` settles where a story is built before it creates the branch, and `setup` says when Graphify can't read some of the repo's files. No change to the configuration.
+
+Tested: `npm test` (212 tests, 14 new; 13 seen failing first, and one that passed from the start, the guard in a worktree that carries the config: it pins behavior the new step depends on) and `claude plugin validate .`. The new step 3, given to a fresh agent on sample repos with a remote, one run per case and with git as the only worktree tool: in the main checkout it asked the question and stopped, with no branch and no worktree created; in a session already inside a worktree it didn't ask and created the story's branch there; with a "yes" it checked the config on the base branch, created the worktree in a folder git ignores, copied the dev's own Orbit file and ran the tests; with a "yes" in a repo whose config isn't committed it created nothing, said why and went on in the checkout. With Graphify 0.9.108: on a sample repo the warning about unread files came with `extract`, with a plain `update` and with `update --force`, on standard error and with exit code 0; on a real repo, 438 Terraform files were out of the graph until the extra was installed, and with it the graph went from 11,410 nodes to 14,109. Run in the main checkout, Graphify left a worktree under `.claude/worktrees/` out of the graph.
+
+Not run: `take-task` end to end with the new step; the step with Claude Code's own worktree tool; installing a second Graphify extra after a first one; other Graphify versions.
+
+### Added
+
+- **`take-task` asks for a worktree for each story**, every time and before the branch exists (step 3, "Workspace"), because a dev forgets to open the session in one. It doesn't ask when the session is already in a worktree, and it goes back to the one the story has when resuming. With a "yes" it creates the worktree with the harness's own tool (in Claude Code, `EnterWorktree`) or with `git worktree add`, copies the dev's `.claude/orbit.local.json`, installs the dependencies and runs the tests once. With a "no" it goes on in the checkout after showing what is uncommitted there. It creates none when `.claude/orbit.json` isn't on the base branch: the worktree would have no config. After the merge it offers to remove the worktree.
+
+### Changed
+
+- **`setup`, step 4b**, reads what Graphify printed when it built or updated the graph. A warning that files "contributed nothing to the graph because a dependency is missing" means a language needs an extra (Terraform, SQL): `setup` says how many files, which extra and the command that adds it, and doesn't install it on its own. The report's code graph row says it too.
+- **`take-task` creates the story's branch with `--no-track`**, so it doesn't follow the base branch. With Superpowers, the worktree is no longer an option left to `using-git-worktrees`: step 3 settles it for both dev tools.
+- The READMEs: the worktree question in `take-task`, and the Graphify extras.
+
+### Fixed
+
+- **The guard judged a worktree by the main checkout's files** when the worktree's branch didn't carry `.claude/orbit.json`: it found the config in the main checkout, and a test pass there, or a pass before the worktree's code changed, let `gh pr create` through. The pass now speaks for the working tree the command runs in, inside or outside the repo's folder. Nothing changes for a checkout that carries its own config.
+
 ## [3.5.0] - 2026-12-10
 
 The code graph: two fixes that came out of comparing Graphify with another tool on a real repo that carries a vendored library. No change to the guard, the CLI or the configuration.

@@ -1,6 +1,6 @@
 ---
 name: take-task
-description: For devs. Takes an Azure Boards work item (story or bug) by ID and implements it with TDD and Uncle Bob's ub-mode discipline using the configured tool (Superpowers or Spec Kit), following the repo's DESIGN.md for interfaces, then opens a GitHub pull request. Also resumes a task in progress and moves it to pending acceptance after the merge. Use when someone says "take task", "take story", "fix bug 123", "implement AB#123" or "work on work item 123".
+description: For devs. Takes an Azure Boards work item (story or bug) by ID and implements it in its own git worktree, with TDD and Uncle Bob's ub-mode discipline using the configured tool (Superpowers or Spec Kit), following the repo's DESIGN.md for interfaces, then opens a GitHub pull request. Also resumes a task in progress and moves it to pending acceptance after the merge. Use when someone says "take task", "take story", "fix bug 123", "implement AB#123" or "work on work item 123".
 argument-hint: "[work item id]"
 ---
 
@@ -90,7 +90,7 @@ Decide by state:
 |---|---|
 | `ready`, unassigned or assigned to you | Take it: go to step 2. |
 | `ready`, assigned to someone else | Stop. The PO gave it to that person; say who. The PO reassigns it (in Boards or with `/orbit:assign`) if you should take it. |
-| `inProgress`, assigned to you | Resume: if there's already a branch or plan, continue where it left off; if its PR is merged, go to step 6. |
+| `inProgress`, assigned to you | Resume: if there's already a branch or plan, continue where it left off, in the story's worktree when it has one (step 3, "Workspace"); if its PR is merged, go to step 6. |
 | `inProgress`, assigned to someone else | Stop. Say who has it. |
 | `blocked`, assigned to you | Read the last comment. If the blocker is gone, move it back to `inProgress` and resume; otherwise stop. |
 | `draft` | Stop. It isn't approved yet; the PO must move it to `ready`. |
@@ -106,8 +106,15 @@ Check the story against the contract: testable acceptance criteria, scope, desig
 ## 3. Take it
 
 1. Assign it and move it to `inProgress` with `mcp__azure-devops__wit_work_item_write`, action `update`. First a `test` of `/rev` with the revision you read; then `replace` `/fields/System.AssignedTo` with your account (step 1) and `replace` `/fields/System.State` with the `inProgress` state. Then run the "assigned to you?" query: if it returns nothing, the item went to another account; say so, undo the assignment and stop.
-2. Create the branch from an up-to-date `baseBranch`, using `branchPattern` (e.g. `feature/AB123-short-title`; for a Bug, replace a leading `feature/` with `fix/`). Including `AB<id>` in the branch name lets the Azure Boards app link it.
-3. **Code graph** (optional; skip it silently if `command -v graphify` fails): look up what the story touches **before** planning.
+2. **Workspace: one worktree per story.** A story is built in its own git worktree: the dev's main checkout stays free for other work, and nothing uncommitted there travels with this branch. Devs forget to open the session in one, so settle it here every time, before the branch exists:
+   - **The session is already in a worktree** (`git rev-parse --git-dir` and `git rev-parse --git-common-dir` print different folders, and `git rev-parse --show-superproject-working-tree` prints nothing): say so in one line and go on. Never create one inside another.
+   - **The story already has one** (`git worktree list --porcelain` shows a folder or a branch with `AB<id>`, from an earlier session): work there, without asking. Move the session into it with the harness's worktree tool (in Claude Code, `EnterWorktree` with that `path`); without such a tool, give the dev the folder to open the session in, and stop.
+   - **Otherwise ask, even when the dev didn't mention one:** "Create a new worktree for AB#<id>? (recommended)". One question, and wait for the answer.
+     - **Yes**: first check that the flow's config is on the base branch, since a worktree starts from it: `git fetch origin <baseBranch>` and `git cat-file -e origin/<baseBranch>:.claude/orbit.json` (or the older name this repo still uses). If it fails, the worktree would have no config: say so (the tech lead commits it; `/orbit:setup lead`), don't create it, and go on as with "No". Then create it, named `AB<id>`, with the harness's own worktree tool when there is one (in Claude Code, `EnterWorktree`: it puts the worktree in `.claude/worktrees/` and moves the session into it). Without one, `git worktree add --no-track <folder> -b <branch> origin/<baseBranch>` in a folder git ignores (`git check-ignore -q <folder>`), and give the dev that folder to continue in. If it can't be created, say why and go on as with "No".
+     - **No**: it's the dev's call; go on in this checkout. First run `git status --short`: if it shows changes that aren't this story's, name them and continue only with the dev's "yes", because they would travel with this branch.
+   - **A worktree has only what git tracks**, whether it's new or the one the session was opened in. If `.claude/orbit.local.json` (the dev's own tool choice) exists in the main checkout, the first folder `git worktree list` prints, and is missing here, copy `.claude/orbit.local.json` over. Install the dependencies as the rules file says, and run the tests once before changing anything (`testCommand` when it's set): if they fail on a fresh worktree, say so and ask whether to go on. If the tests need other files git ignores (an `.env`), name them to the dev, who decides which to bring: don't copy them on your own.
+3. Create the branch from an up-to-date `baseBranch`, in that workspace, using `branchPattern` (e.g. `feature/AB123-short-title`; for a Bug, replace a leading `feature/` with `fix/`). Including `AB<id>` in the branch name lets the Azure Boards app link it. A worktree tool starts on a branch it names itself: create the story's branch there with `git switch -c <branch> --no-track origin/<baseBranch>`. Without `--no-track` the new branch follows the base branch: a plain `git push` then fails or, with some git settings, aims at the base branch.
+4. **Code graph** (optional; skip it silently if `command -v graphify` fails): look up what the story touches **before** planning. A new worktree has no graph yet; the first command below builds it.
    1. Bring the graph up to date with the branch: `graphify update .` if `<graph>/graph.json` exists (`graphify update . --force` when `.graphifyignore` is newer than the graph: a plain update can skip the rebuild and keep what the file now leaves out), otherwise `graphify extract . --code-only`. Both read only the code on this machine (no API key, nothing is sent anywhere) and take seconds. If the command fails, say so in one line and go on without the graph.
    2. Ask it about the story: `graphify query "<title and the key terms of the criteria>" --budget 1500`. For each function, class or file the story or the answer names: `graphify affected "<path>::<name>"` (who calls or imports it, tests included) and, if you need its neighbors, `graphify explain "<path>::<name>"`.
       - **Name it with its file:** `src/common/metrics.py::request`; for a method, the method's name after `::`; for a whole file, the path alone. A node id from an earlier answer works too. Never a bare name: `affected "request"` can pick another node, such as a class `Request`, and answer `No affected nodes found` with exit code 0.
@@ -126,7 +133,7 @@ The input for the tool is always the same: title, context, scope, numbered accep
 
 Use the Superpowers skills by name (they may have a prefix, e.g. `superpowers:writing-plans`):
 
-1. `using-git-worktrees`: optional, if the dev wants an isolated workspace.
+1. The workspace was settled in step 3: don't ask about a worktree again. If another skill invokes `using-git-worktrees`, give it the dev's answer.
 2. `writing-plans`: the plan must have at least one task per acceptance criterion, and each task starts with its test. The plan file (`docs/superpowers/plans/`) and the execution workspace (`.superpowers/`) are the dev's working notes: they stay out of the commits and the PR. If `git status` shows either folder as untracked, add it to `.gitignore` (the `setup` skill does this).
 3. **Plan approval:** show it and wait for a "yes". Then create the Tasks (see below).
 4. `subagent-driven-development` (default) or `executing-plans` if the dev prefers inline. Use `test-driven-development` in every task; when a subagent implements the task, tell it in its brief to invoke that skill and this plugin's `ub-mode` skill, and to report the failing output it saw, which can differ from what the plan predicted. The PR quotes the failure that really happened.
@@ -233,3 +240,4 @@ If the branch's PR is merged (`gh pr view <branch> --json state,mergedAt`):
 2. Move the work item to `pendingAcceptance`, with the `/rev` `test`.
 3. Add a comment for the PO: what was delivered, where to test it (the test environment) and the list of criteria to validate.
 4. Remind the dev that the PO closes the story, not the merge.
+5. If the story was built in a worktree, it has done its job: offer to remove it (`ub-mode`, "Worktree Cleanup"). Only with the dev's "yes", and never one that holds uncommitted or unpushed work.

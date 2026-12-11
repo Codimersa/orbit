@@ -31,10 +31,10 @@ afterEach(() => {
 const userFile = () => join(cache, "orbit.user.json");
 const asRole = (role) => writeFileSync(userFile(), JSON.stringify({ role }));
 
-function run(input, { dir = repo, raw } = {}) {
+function run(input, { dir = repo, projectDir = dir, raw } = {}) {
   const r = spawnSync(process.execPath, [GUARD], {
     input: raw ?? JSON.stringify({ cwd: dir, ...input }),
-    env: { ...process.env, CLAUDE_PROJECT_DIR: dir, ORBIT_GUARD_CACHE: cache, ORBIT_USER_FILE: userFile() },
+    env: { ...process.env, CLAUDE_PROJECT_DIR: projectDir, ORBIT_GUARD_CACHE: cache, ORBIT_USER_FILE: userFile() },
     encoding: "utf8",
   });
   return { code: r.status, err: r.stderr };
@@ -342,6 +342,70 @@ test("other gh pr commands aren't gated on tests", () => {
   gitRepo();
   assert.equal(bash("gh pr view 5 --json state").code, 0);
   assert.equal(bash('gh pr comment 5 --body "AB#1 ready"').code, 0);
+});
+
+// --- a story built in its own git worktree (take-task asks for one) ---
+
+// A worktree where Claude Code puts them, under .claude/worktrees/. The session started in the repo
+// and moved into the worktree: commands run there, and CLAUDE_PROJECT_DIR is still the repo.
+function worktree(g, name = "ab1", folder = join(repo, ".claude", "worktrees", name)) {
+  g("worktree", "add", "-q", folder, "-b", `feature/AB1-${name}`);
+  const at = { dir: folder, projectDir: repo };
+  const passed = { stdout: "ok", stderr: "", interrupted: false };
+  return {
+    dir: at.dir,
+    ran: (command) => run({ hook_event_name: "PostToolUse", tool_name: "Bash", tool_input: { command }, tool_response: passed }, at),
+    pr: () => bash(PR, at),
+  };
+}
+
+test("in a story's worktree, a test pass counts for the worktree's code and for no other checkout", () => {
+  const wt = worktree(gitRepo());
+  ran("npm test");
+  assert.equal(wt.pr().code, 2, "a pass in the main checkout says nothing about the worktree");
+  wt.ran("npm test");
+  assert.equal(wt.pr().code, 0);
+  writeFileSync(join(repo, "a.js"), "changed in the main checkout\n");
+  assert.equal(wt.pr().code, 0, "the main checkout's files aren't this branch's code");
+  writeFileSync(join(wt.dir, "a.js"), "2\n");
+  assert.equal(wt.pr().code, 2);
+});
+
+// The repo adopted the flow and hasn't committed .claude/orbit.json yet: a worktree has none, and
+// the guard finds the config in the main checkout instead.
+function gitRepoWithUncommittedConfig() {
+  const g = (...a) => execFileSync("git", a, { cwd: repo, stdio: "ignore" });
+  g("init", "-q", "-b", "main");
+  g("config", "user.email", "t@example.com");
+  g("config", "user.name", "t");
+  writeFileSync(join(repo, ".claude", "orbit.json"), JSON.stringify({ ...CONFIG, testCommand: "npm test" }));
+  writeFileSync(join(repo, ".gitignore"), ".claude/\n");
+  writeFileSync(join(repo, "a.js"), "1\n");
+  g("add", "-A");
+  g("commit", "-q", "-m", "init");
+  return g;
+}
+const judgedByItsOwnCode = (wt) => {
+  assert.equal(wt.pr().code, 2, "the gate is on: the main checkout's config applies");
+  wt.ran("npm test");
+  assert.equal(wt.pr().code, 0);
+  writeFileSync(join(wt.dir, "a.js"), "2\n");
+  const r = wt.pr();
+  assert.equal(r.code, 2, "the worktree's code changed after the pass");
+  assert.match(r.err, /files changed since `npm test` last passed/);
+};
+
+test("a worktree whose branch doesn't carry the flow's config is still judged by its own code", () => {
+  judgedByItsOwnCode(worktree(gitRepoWithUncommittedConfig()));
+});
+
+test("so is a worktree outside the repo's folder", () => {
+  const outside = mkdtempSync(join(tmpdir(), "guard-worktree-"));
+  try {
+    judgedByItsOwnCode(worktree(gitRepoWithUncommittedConfig(), "ab2", join(outside, "ab2")));
+  } finally {
+    rmSync(outside, { recursive: true, force: true });
+  }
 });
 
 // --- update_batch: each entry is judged by its own work item ---

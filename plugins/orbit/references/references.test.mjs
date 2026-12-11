@@ -351,3 +351,77 @@ test("create-epic and map don't pass third-party hubs on as the repo's own modul
     assert.ok(lines.some((line) => /third-party/.test(line)), name);
   }
 });
+
+// Graphify reads some languages (Terraform, SQL) only with an optional extra. Without it those
+// files aren't in the graph, and the only sign is a warning among the lines of the build: on a
+// real repo, 438 infrastructure files were missing and nobody had noticed.
+const unreadFiles = /contributed nothing to the graph because a dependency is missing/;
+
+test("setup reads Graphify's warning about the files it couldn't read and says how to add the extra", () => {
+  const paragraph = sectionOf(skillText("setup"), "4b. Code graph").split("\n").find((line) => unreadFiles.test(line)) ?? "";
+  assert.match(paragraph, /`uv tool install "graphifyy\[<extra>\]"`/);
+  assert.match(paragraph, /`graphify update \. --force`/);
+  assert.match(paragraph, /every extra/, "one command with all of them: uv keeps the list the last command named");
+});
+
+test("setup doesn't install a Graphify extra on its own", () => {
+  const paragraph = sectionOf(skillText("setup"), "4b. Code graph").split("\n").find((line) => unreadFiles.test(line)) ?? "";
+  assert.match(paragraph, /Don't install it yourself/);
+});
+
+test("setup's report says which files the graph leaves out for a missing extra", () => {
+  const row = skillText("setup").split("\n").find((line) => line.startsWith("| Code graph (optional)"));
+  assert.match(row, /extra/);
+});
+
+test("the plugin's README says that some languages need a Graphify extra", () => {
+  assert.match(readFileSync(join(PLUGIN, "README.md"), "utf8"), /graphifyy\[terraform\]/);
+});
+
+// A story is built in its own git worktree. take-task asks every time, because a dev forgets to
+// open the session in one, and the main checkout then carries the story mixed with whatever else
+// is there. Step 3 used to leave it to the dev tool, as an option.
+const takeIt = () => sectionOf(skillText("take-task"), "3. Take it");
+
+test("take-task asks for a new worktree every time, before it creates the branch", () => {
+  const step = takeIt();
+  assert.match(step, /\*\*Workspace: one worktree per story\.\*\*/);
+  assert.match(step, /"Create a new worktree for AB#<id>\? \(recommended\)"/);
+  assert.match(step, /even when the dev didn't mention one/);
+  assert.ok(step.indexOf("Workspace: one worktree per story") < step.indexOf("Create the branch"), "the worktree comes before the branch");
+});
+
+test("take-task doesn't ask when the session is already in a worktree, and goes back to the one the story has", () => {
+  const step = takeIt();
+  assert.match(step, /`git rev-parse --git-dir`[^\n]*`git rev-parse --git-common-dir`/);
+  assert.match(step, /Never create one inside another/);
+  assert.match(step, /`git worktree list --porcelain`/);
+});
+
+test("take-task lets the dev say no to the worktree, and then looks at what the checkout already carries", () => {
+  const no = takeIt().split("\n").find((line) => /\*\*No\*\*/.test(line)) ?? "";
+  assert.match(no, /`git status --short`/);
+  assert.match(no, /only with the dev's "yes"/);
+});
+
+test("take-task brings into a new worktree the dev's own Orbit file, and copies no other ignored file on its own", () => {
+  const step = takeIt();
+  assert.match(step, /copy `\.claude\/orbit\.local\.json`/i);
+  assert.match(step, /don't copy them on your own/);
+});
+
+test("take-task doesn't create a worktree when the flow's config isn't on the base branch", () => {
+  assert.match(takeIt(), /`git cat-file -e origin\/<baseBranch>:\.claude\/orbit\.json`/);
+});
+
+test("take-task settles the worktree itself: the dev tool doesn't ask again, and the merge ends it", () => {
+  const skill = skillText("take-task");
+  assert.doesNotMatch(skill, /`using-git-worktrees`: optional/);
+  assert.match(sectionOf(skill, "4. Plan and implement"), /don't ask about a worktree again/);
+  assert.match(sectionOf(skill, "6. After the merge"), /worktree/);
+});
+
+test("take-task resumes a story in the worktree it already has", () => {
+  const row = skillText("take-task").split("\n").find((line) => line.startsWith("| `inProgress`, assigned to you")) ?? "";
+  assert.match(row, /worktree/);
+});
