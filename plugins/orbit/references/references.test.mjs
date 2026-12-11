@@ -302,3 +302,52 @@ test("every arrow in the flow diagram joins boxes the diagram declares", () => {
     for (const id of ids) assert.ok(declared.has(id), `"${id}" isn't declared: ${line.trim()}`);
   }
 });
+
+// The code graph (Graphify). These rules come from a trial on a real repo: a bare name made
+// `graphify affected` pick another node and answer "No affected nodes found" with exit code 0,
+// and a vendored library was a third of the graph and all of its ten most connected nodes.
+const skillText = (name) => readFileSync(join(PLUGIN, "skills", name, "SKILL.md"), "utf8");
+
+test("take-task names a function with its file when it asks the graph about it, never by a bare name", () => {
+  const skill = skillText("take-task");
+  assert.doesNotMatch(skill, /graphify (affected|explain) "<name>"/);
+  assert.equal((skill.match(/graphify affected "<path>::<name>"/g) ?? []).length, 2, "before planning and before the pull request");
+  assert.match(skill, /graphify explain "<path>::<name>"/);
+  assert.match(skill, /Never a bare name/);
+  assert.match(skill, /`Affected nodes for <node>`/);
+});
+
+test("take-task doesn't take an empty answer from the graph as proof that nothing calls the code", () => {
+  assert.match(skillText("take-task"), /`No affected nodes found`[^\n]*`git grep/);
+});
+
+test("take-task takes the functions it changed from the diff before the pull request", () => {
+  const item = skillText("take-task").split("\n").find((line) => /If you used the code graph in step 3/.test(line));
+  assert.match(item, /`git diff <baseBranch>\.\.\.HEAD`/);
+  assert.match(item, /as in step 3/);
+});
+
+test("setup keeps third-party code copied into the repo out of the code graph, with the tech lead's word", () => {
+  const step = sectionOf(skillText("setup"), "4b. Code graph");
+  assert.match(step, /vendor\|vendored\|third_party/);
+  assert.match(step, /add to `\.graphifyignore` the ones they confirm/);
+  assert.match(step, /`graphify god-nodes --top 10 --json`/);
+});
+
+test("setup's report says whether the graph's hubs are the repo's own code", () => {
+  const row = skillText("setup").split("\n").find((line) => line.startsWith("| Code graph (optional)"));
+  assert.match(row, /god-nodes/);
+});
+
+test("every skill that refreshes the graph rebuilds it when .graphifyignore changed", () => {
+  for (const name of ["take-task", "create-epic", "map", "setup"]) {
+    assert.match(skillText(name), /`graphify update \. --force` when `\.graphifyignore` is newer than the graph/, name);
+  }
+});
+
+test("create-epic and map don't pass third-party hubs on as the repo's own modules", () => {
+  for (const name of ["create-epic", "map"]) {
+    const lines = skillText(name).split("\n").filter((line) => /graphify god-nodes/.test(line));
+    assert.ok(lines.some((line) => /third-party/.test(line)), name);
+  }
+});

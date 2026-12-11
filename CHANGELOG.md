@@ -8,6 +8,23 @@ Changes to the `orbit` plugin (Orbit), called `ai-flow` until 1.18.2 and `orbita
 
 Each release updates the version in `plugins/orbit/.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json` and `package.json` (all the same), adds an entry here and gets a git tag `orbit-v<version>` (`orbita-v<version>` in 2.x, `ai-flow-v<version>` up to 1.18.2).
 
+## [3.5.0] - 2026-12-10
+
+The code graph: two fixes that came out of comparing Graphify with another tool on a real repo that carries a vendored library. No change to the guard, the CLI or the configuration.
+
+Tested: `npm test` (198 tests, 7 new, each seen failing first) and `claude plugin validate .`. With Graphify 0.9.108, on a sample repo and on a copy of the real one: `graphify affected "request"` answered for a class `Request` with "No affected nodes found" and exit code 0, while `"<path>::request"` answered for the function, with its callers. Following setup's new steps on the copy, the search found the vendored folder (350 files); with it in `.graphifyignore` the graph went from 18,811 nodes to 11,358 and its ten most connected nodes from all ten in the library to all ten in the repo's own code. After `.graphifyignore` changed, a plain `graphify update .` rebuilt the graph in one repo and skipped the rebuild in the other; `--force` rebuilt it in both.
+
+Not shown: that the old wording led an agent to a wrong conclusion. Given the old and the new text of `take-task`'s graph step and asked to list a function's callers (one run per wording on each repo), the agent reached the same correct list with both; with the old text it got the wrong node first, noticed it and searched the code, and with the new one it asked for the right node in one call. Not run: `take-task`, `create-epic`, `map` or `setup` end to end with these changes, and other versions of Graphify.
+
+### Fixed
+- `take-task` asks the graph about a function by its file and name (`graphify affected "<path>::<name>"`), never by a bare name, which can resolve to another node and return an empty answer without an error. It reads which node answered, and it doesn't take "No affected nodes found" as proof that nothing calls the code: it searches the code first. Before the pull request it takes the functions it changed from the diff.
+- `take-task`, `create-epic`, `map` and `setup` rebuild the graph with `graphify update . --force` when `.graphifyignore` is newer than the graph, so a folder the team has just left out doesn't stay in each dev's local graph.
+
+### Changed
+- `setup`, step 4b: looks for third-party code copied into the repo (`vendor/`, a committed dependency folder) and adds to `.graphifyignore` the folders the tech lead confirms, never on its own. After building the graph it checks that its most connected nodes are the repo's own code (`graphify god-nodes --top 10 --json`), and the report's row says so. The step now prepares the repo before it builds anything.
+- `create-epic` and `map` ask for the hubs with `--json`, which shows where each one lives, and don't pass hubs in third-party code on as the repo's modules.
+- Plugin README: the `graph` entry says third-party code stays out of the graph.
+
 ## [3.4.1] - 2026-12-10
 
 Documentation only: the security steps of 3.4.0 now appear in the two places a reader looks first. No change to the skills, the guard, the CLI or the configuration.

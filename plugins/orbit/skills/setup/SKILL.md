@@ -68,7 +68,7 @@ Check only these rows of step 5: Azure DevOps MCP (check Node only if it doesn't
 2. **The team's rules**: the `rules` file exists; tell them to read it before the first story. If it still has `TODO` markers, say the tech lead hasn't finished it.
 3. **Quality tools of `ub-mode`** (optional): `take-task` follows this plugin's `ub-mode` skill, Uncle Bob's principles, and uses three of his tools when they are installed: `crapper` (complexity and coverage), `dryer` (duplication) and `mutator` (mutation testing). Check whether `~/.claude/orbit-tools/crapper/crapper`, `.../dryer/dryer` and `.../mutator/mutator` exist. They support Clojure, Java, Go, TypeScript, Rust, Python and Swift: look at the repo's main language, and if it isn't one of those, say the tools don't apply to this repo and leave the row as "not applicable". Otherwise, if any is missing, explain in one sentence what they do and that they need `git` and Python 3, and offer to install them with one "yes": `git clone https://github.com/unclebob/<tool>.git ~/.claude/orbit-tools/<tool>` for each missing one (`mutator` needs `crapper` next to it, which this layout gives). Their first run creates their own Python environment; don't run them now. Installing them changes only the dev's machine. If they already exist, offer `git -C ~/.claude/orbit-tools/<tool> pull` to update them.
 
-If the arguments carry a tool, treat it as their personal preference: save it in `.claude/orbit.local.json` and check that tool. If `graphify` is installed: run `graphify update .` when the graph exists, offer to build it when it doesn't (step 4b's commands; the graph is local to their machine). Leave the rest of step 4b to the tech lead.
+If the arguments carry a tool, treat it as their personal preference: save it in `.claude/orbit.local.json` and check that tool. If `graphify` is installed: bring the graph up to date when it exists, offer to build it when it doesn't (step 4b's commands; the graph is local to their machine). Leave the rest of step 4b to the tech lead.
 
 Don't check or mention BMAD: a dev doesn't need it to take stories.
 
@@ -245,16 +245,21 @@ Also offer to add the flow's GitHub checks, each one only if its file doesn't ex
 
 The flow can use a graph of the repo's code, built with Graphify, so planning starts from the real modules and their callers. Skip this step if the repo has no code yet.
 
-- **Graphify isn't installed** (`command -v graphify` fails): say it's optional and how to get it (`uv tool install graphifyy`, each dev on their machine). Don't install it yourself.
-- **Installed, no graph** (`<graph>/graph.json` missing): offer to build it with `graphify extract . --code-only`. It parses the code locally: no API key, nothing leaves the machine, seconds to a couple of minutes. Report the nodes and files it found.
-- **Installed, graph exists**: run `graphify update .`.
-
-Then:
+First prepare the repo, whether or not Graphify is on this machine (each dev may have it), and before any graph is built:
 
 1. Make sure `graphify-out/` is in `.gitignore`. The graph is each dev's local copy, rebuilt from the code in seconds; committing it only produces merge conflicts.
-2. Make sure `.graphifyignore` (same syntax as `.gitignore`) lists `_bmad/` and `_bmad-output/`, and add them before building the graph. Without it BMAD's own scripts end up in the graph and bury the repo's code: a query about the story returns BMAD internals. This file is committed.
-3. Don't run `graphify claude install` or `graphify hook install`: they add a section to `CLAUDE.md` and hooks of their own. This flow calls Graphify explicitly from its skills. If the team wants them anyway, that's their decision.
-4. If the `graph` key in `.claude/orbit.json` points somewhere else, keep it; the default is `graphify-out/`.
+2. Make sure `.graphifyignore` (same syntax as `.gitignore`) lists `_bmad/` and `_bmad-output/`. Without it BMAD's own scripts end up in the graph and bury the repo's code: a query about the story returns BMAD internals. This file is committed.
+3. Look for third-party code copied into the repo (a vendored library, a committed dependency folder): `git ls-files | grep -oE '^(.*/)?(vendor|vendored|third_party|third-party|thirdparty|node_modules|site-packages|bower_components|Pods)/' | sort | uniq -c | sort -rn`. Show the tech lead each folder with its file count and add to `.graphifyignore` the ones they confirm. Never add one on your own: a folder with one of those names can be the team's own code. Left in, a library can be a third of the graph: its functions share names with the repo's (`request`, `get`, `send`) and its internals become the hubs.
+4. Don't run `graphify claude install` or `graphify hook install`: they add a section to `CLAUDE.md` and hooks of their own. This flow calls Graphify explicitly from its skills. If the team wants them anyway, that's their decision.
+5. If the `graph` key in `.claude/orbit.json` points somewhere else, keep it; the default is `graphify-out/`.
+
+Then, on this machine:
+
+- **Graphify isn't installed** (`command -v graphify` fails): say it's optional and how to get it (`uv tool install graphifyy`, each dev on their machine). Don't install it yourself.
+- **Installed, no graph** (`<graph>/graph.json` missing): offer to build it with `graphify extract . --code-only`. It parses the code locally: no API key, nothing leaves the machine, seconds to a couple of minutes. Report the nodes and files it found.
+- **Installed, graph exists**: run `graphify update .` (`graphify update . --force` when `.graphifyignore` is newer than the graph: a plain update can skip the rebuild and keep what the file now leaves out).
+
+After building or updating it, check that the graph describes the repo: `graphify god-nodes --top 10 --json`. Each `id` starts with its file's path, with `_` in place of `/` and `.` (`libs_vendor_httpx_client_request` is in `libs/vendor/httpx/client.py`). If most of the ten are in code the team doesn't write, name the folder to the tech lead, add it to `.graphifyignore` with their "yes" and rebuild with `graphify update . --force`. Then run it once more and report the hubs.
 
 ## 5. Check requirements
 
@@ -281,6 +286,6 @@ Check each one and report with a table (requirement, status, how to fix). Don't 
 | Postgres skills (if `database` = `postgres`) | The `postgres-best-practices` skill is available (it may show a prefix, `postgres-skills:`). | It comes from the repo's `.claude/settings.json` (step 4): accept the plugins Claude Code offers when the repo opens, or `/plugin install postgres-best-practices@postgres-skills`, and restart. If its marketplace doesn't load, update Claude Code (a pinned commit needs 2.1.324 or later). Without it, `create-epic` and `take-task` say so and go on without the guides. |
 | ub-mode | Nothing to install: the plugin ships it, and `take-task` follows it. Mention it so the team knows which principles apply. | — |
 | ub-mode quality tools (devs, optional) | `~/.claude/orbit-tools/{crapper,dryer,mutator}` exist, and the repo's language is supported. | Section "Dev", item 3. Without them, `take-task` reviews complexity, duplication and test strength by hand. |
-| Code graph (optional) | `command -v graphify` succeeds and `<graph>/graph.json` exists. | Step 4b. The flow works without it; with it, `take-task` and `create-epic` look up which modules, callers and tests a story touches before planning. |
+| Code graph (optional) | `command -v graphify` succeeds, `<graph>/graph.json` exists and its hubs (`graphify god-nodes --top 10 --json`) are the repo's own code. | Step 4b. The flow works without it; with it, `take-task` and `create-epic` look up which modules, callers and tests a story touches before planning. |
 
 End by saying what is ready and what is missing, in a few lines. For a tech lead, in a repo that already has code and a wiki with no map of it (no page at `wiki.referencePath`, default `/Referencia`): say that `/orbit:map` analyzes the code and writes the reference of what the system already does and what it doesn't, and that it's the step that lets the PO write stories for an existing system. Offer to run it now.
