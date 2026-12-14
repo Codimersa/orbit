@@ -166,6 +166,14 @@ test("status reports the same comparison and writes nothing", async () => {
   assert.equal(calls.some((u) => u.includes("includeContent=true")), false);
 });
 
+// The context skill tells the agent what a status report holds; this pins it.
+test("a status report holds only what is missing and each page's path and state", async () => {
+  const out = mkdtempSync(join(tmpdir(), "wiki-pull-"));
+  const r = await pull({ config: CONFIG, out, api: fakeWiki({ "/Ideas": "c", "/Ideas/A": "uno" }).api, today: "2026-12-04", statusOnly: true });
+  assert.deepEqual(Object.keys(r).sort(), ["missing", "out", "pages", "pulledAt"]);
+  for (const page of r.pages) assert.deepEqual(Object.keys(page).sort(), ["path", "state"]);
+});
+
 test("a file someone left in the copy that the index doesn't know is never deleted", async () => {
   const out = mkdtempSync(join(tmpdir(), "wiki-pull-"));
   mkdirSync(join(out, "Ideas"), { recursive: true });

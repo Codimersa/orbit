@@ -32,7 +32,7 @@ The copy is made by a program that ships with the plugin, not by you: it copies 
 node "${CLAUDE_PLUGIN_ROOT}/scripts/wiki-pull.mjs"
 ```
 
-With `status`, add `--status`: it compares and reports, and writes nothing (don't touch `.gitignore` either).
+With `status`, add `--status`: it compares and reports, and writes nothing (don't touch `.gitignore` either). Its report is shorter: only `missing` and each page's path and state. It has no `reference`, `contract`, `failed`, `attachments` or `ideaState`, and a `reference` that isn't there doesn't mean there is no map. For step 5, take the map, the contract and the ideas' states from the local copy's `INDEX.md` when there is one, saying when it was brought (`pulledAt` in `index.json`); otherwise say they aren't known until the pages are brought.
 
 It reads `.claude/orbit.json`, uses the person's Azure CLI session, and prints a JSON report: `missing` (which of the four paths don't exist in the wiki), `reference` (the map of the code and the commit it was made from, or null), `contract` (the story contract page and its local file, or null when the wiki doesn't have it, which isn't an error), `failed`, and each page with its state: `new`, `changed`, `same`, or `gone` (deleted from the wiki, so its local file was removed). For ideas it adds `ideaState`: `borrador`, `lista`, another value as the page wrote it, or empty when the page has no state line.
 

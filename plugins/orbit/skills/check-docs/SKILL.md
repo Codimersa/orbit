@@ -84,7 +84,7 @@ Verdict: **Up to date** (nothing wrong or missing), **Outdated** (at least one w
 
 Then, per file with findings, a list ordered by severity. Each item: what the document says (`file:line`, quoted briefly), what the repo shows (`file:line`), and the correction in one sentence.
 
-Then two short sections, only if they apply:
+Then these short sections, each only if it applies:
 
 - **Between the agent files**: each contradiction, with both lines. If two or three of them repeat the same content, suggest keeping one as the source (`AGENTS.md`, which most tools read) and making the others import it (`@AGENTS.md` in `CLAUDE.md` and `GEMINI.md`). It's a suggestion: the team decides.
 - **No agent file**: if none of the three exists, say that agents start each session in this repo knowing only what they find by themselves, and name what one would hold, taken from the repo: the test command, where the code and the tests are, and the link to the rules file if there is one. Suggest `AGENTS.md` with a `CLAUDE.md` and a `GEMINI.md` that import it. Don't count it in the table and don't create it.

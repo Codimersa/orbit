@@ -8,6 +8,25 @@ Changes to the `orbit` plugin (Orbit), called `ai-flow` until 1.18.2 and `orbita
 
 Each release updates the version in `plugins/orbit/.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json` and `package.json` (all the same), adds an entry here and gets a git tag `orbit-v<version>` (`orbita-v<version>` in 2.x, `ai-flow-v<version>` up to 1.18.2).
 
+## [3.7.0] - 2026-12-14
+
+The skills' own text, after reading all eleven line by line: statements that their files or the plugin's code contradicted, and a step that delegated whatever the story's size. No change to the configuration.
+
+Tested: `npm test` (220 tests, 8 new; 7 seen failing first, and one that passed from the start: it pins the shape of the status report, which the `context` skill now describes) and `claude plugin validate .`.
+
+Not run: `take-task` on a real story with the new choice between subagents and inline; `/orbit:context status`. No skill was run to measure what these changes do to quality or cost.
+
+### Changed
+
+- **`take-task` no longer runs the plan with subagents by default.** With Superpowers it uses `subagent-driven-development` when the plan has several tasks with clean boundaries, each big enough to repay what a subagent reads before it starts, and `executing-plans` (inline) for a small story, for tasks that build on each other's code, or when the dev prefers it. It says in one line which one and why.
+
+### Fixed
+
+- **`take-task`** said the guard "enforces the two rules above" when the two rules above that line had become the Postgres and Security ones; it now names the state and `AB#` rules. Two bullets told how to hand the Task batches to a subagent, with different fields to read back and different figures: there is one now, and the read-back asks for the state, the assignee and the type.
+- **`context`** described one report for every run, but with `status` the program returns only `missing` and each page's path and state. The skill now says so, and that a `reference` that isn't there doesn't mean there is no map: the map, the contract and the ideas' states come from the local copy's `INDEX.md`, or aren't known until the pages are brought.
+- **`setup`** pointed to `docs/azure-boards-github-setup.md`, a path that exists in the plugin's repo and not in the team's; it now gives the guide's URL. It also called BMAD for the PO the one thing it installs with a "yes", when it installs `ub-mode`'s quality tools for a dev the same way.
+- **`check-docs`** announced two closing sections of its report and listed three.
+
 ## [3.6.0] - 2026-12-11
 
 Worktrees and the code graph. `take-task` settles where a story is built before it creates the branch, and `setup` says when Graphify can't read some of the repo's files. No change to the configuration.

@@ -425,3 +425,66 @@ test("take-task resumes a story in the worktree it already has", () => {
   const row = skillText("take-task").split("\n").find((line) => line.startsWith("| `inProgress`, assigned to you")) ?? "";
   assert.match(row, /worktree/);
 });
+
+// What the skills say about themselves. Reading all eleven line by line (December 2026) found
+// statements their own files, or the plugin's code, contradicted, and a step that delegated
+// whatever the story's size.
+const lineOf = (name, pattern) => skillText(name).split("\n").find((line) => pattern.test(line)) ?? "";
+
+test("take-task names the rules the guard enforces instead of pointing at the lines above it", () => {
+  const line = lineOf("take-task", /guard hook enforces/);
+  assert.doesNotMatch(line, /rules above/, "rules were added in between: the two above are no longer those");
+  assert.match(line, /enforces the state and `AB#` rules/);
+});
+
+test("take-task chooses between subagents and inline by the plan, not by default", () => {
+  const step = lineOf("take-task", /`subagent-driven-development`/);
+  assert.doesNotMatch(step, /\(default\)/);
+  assert.match(step, /`subagent-driven-development` when it has several tasks with clean boundaries/);
+  assert.match(step, /`executing-plans` \(inline\) for a small story/);
+  assert.match(step, /Say in one line which one and why/);
+  assert.match(step, /`test-driven-development` in every task/);
+  assert.match(step, /`ub-mode`/, "a subagent's brief still names the discipline");
+});
+
+test("take-task says once how to hand the Task batches to a subagent, with one list of fields to read back", () => {
+  const lines = skillText("take-task").split("\n");
+  const handOff = lines.filter((line) => /subagent/.test(line) && /hand (it|each move|these batches)/.test(line));
+  assert.equal(handOff.length, 1, "two bullets said it, with different fields and figures");
+  assert.match(handOff[0], /When subagents are available, hand these batches to a small, cheap one/);
+  assert.match(handOff[0], /read them back/);
+  const readBack = lines.filter((line) => /`get_batch`/.test(line) && /System\.State/.test(line));
+  assert.equal(readBack.length, 1);
+  assert.match(readBack[0], /\["System\.State", "System\.AssignedTo", "System\.WorkItemType"\]/, "the type is what tells the guard they are Tasks");
+});
+
+test("context says what the report of a status run leaves out, so a missing key isn't read as a missing map", () => {
+  const line = lineOf("context", /^With `status`, add `--status`/);
+  for (const key of ["reference", "contract", "failed", "attachments", "ideaState"]) assert.match(line, new RegExp("`" + key + "`"));
+  assert.match(line, /doesn't mean there is no map/);
+  assert.match(line, /`INDEX\.md`/);
+});
+
+test("check-docs doesn't announce a number of report sections other than the ones it lists", () => {
+  const lines = skillText("check-docs").split("\n");
+  const at = lines.findIndex((line) => /^Then .*short sections/.test(line));
+  assert.notEqual(at, -1, "the line that introduces the sections");
+  let listed = 0;
+  while (lines[at + 2 + listed]?.startsWith("- **")) listed++;
+  assert.ok(listed > 0, "the sections follow it");
+  const said = lines[at].match(/\b(two|three|four|five)\b/)?.[1];
+  assert.equal(said ? { two: 2, three: 3, four: 4, five: 5 }[said] : listed, listed);
+});
+
+test("setup points to the Boards guide where a person in another repo can open it", () => {
+  const line = lineOf("setup", /azure-boards-github-setup/);
+  assert.match(line, /https:\/\/github\.com\/Codimersa\/orbit\/blob\/main\/docs\/azure-boards-github-setup\.md/);
+  assert.ok(existsSync(join(ROOT, "docs", "azure-boards-github-setup.md")), "the link needs its file");
+});
+
+test("setup names every install it makes with the person's \"yes\"", () => {
+  const line = lineOf("setup", /Don't install anything unless the user asks/);
+  assert.doesNotMatch(line, /the one exception/);
+  assert.match(line, /BMAD for the `po` role/);
+  assert.match(line, /`ub-mode`'s quality tools for a dev \(section "Dev", item 3\)/);
+});
