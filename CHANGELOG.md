@@ -8,6 +8,128 @@ Changes to the `orbit` plugin (Orbit), called `ai-flow` until 1.18.2 and `orbita
 
 Each release updates the version in `plugins/orbit/.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json` and `package.json` (all the same), adds an entry here and gets a git tag `orbit-v<version>` (`orbita-v<version>` in 2.x, `ai-flow-v<version>` up to 1.18.2).
 
+## [3.12.0] - 2026-12-16
+
+Two things for the PO. An epic that left something out can get more stories without being planned again, and the tags on a story now say what it touches. No config key changes. Work items that already exist keep their tags.
+
+Tested: `npm test` (306 tests, 8 new) and `claude plugin validate .`. The new tests read the skills' text. One query was run against the real board to check its form: Boards accepts `[System.Tags] NOT CONTAINS 'bmad'` next to a `CONTAINS`, and the two answers differ.
+
+Not run: `add-story` with a model. No story was created, changed or tagged on a board, and no PRD page was written to.
+
+### Added
+
+- **`/orbit:add-story <epic> [what was left out]`**, for POs and PMs. It reads the epic, its approved PRD, design and architecture in the wiki and the stories it already has, and says where each missing thing goes before writing anything: already covered by a story; one more criterion for a story still in `draft`; a new story; a bug; or a change to an approved document, which goes back to `create-epic`. The new stories are written by BMAD's PO agent with the contract, checked against it, and published under the epic in `draft` with their dependencies, after one "yes" from the PO. A requirement the PRD didn't have is added at the end of its page, under "Requisitos agregados", with who approved it; nothing else on the page changes. A story the PO already released is never edited.
+- **Tags that say what a story touches.** `create-epic` and `add-story` put on each story, after `bmad; orbit`: `ui` when its Design section isn't "N/A", `data` when "Data and migrations" isn't "No schema change", and `security` when it touches a sensitive surface. They are fixed English words, read from the story's own sections; the skills never decide anything from a tag. A follow-up a dev files (`take-task`) gets the same three when it's clear what it touches.
+
+### Changed
+
+- **Epics and features** keep `bmad; orbit` and nothing else: the duplicate check depends on `orbit`.
+- **`security-review`**, when it looks for findings already filed, leaves out the items that carry `bmad`: a planned story tagged `security` isn't a finding.
+- **`create-epic`** points to `add-story` for something an existing epic left out, in its single-story path and in its closing reminders. `setup` lists the command for the PO.
+
+## [3.11.1] - 2026-12-16
+
+The test gate could let a pull request through on code the tests hadn't run on. It showed up as a guard test that failed about one run in five.
+
+Tested: `npm test` (298 tests, 1 new) and `claude plugin validate .`. The new test failed three times out of three against the old guard, and passes now. The guard's own tests then passed twelve runs in a row.
+
+### Fixed
+
+- **The guard missed a change that kept a file's size when it was made in the same second git last saw the file.** To know which code the tests passed on, the guard hashes the working tree through a copy of git's index. git reads a file's content only when its size and times don't settle whether it changed, which it decides from the index's own time, and the copy was always newer than every file. With the size and the times unchanged, git took the file as it was, the hash stayed the same, and `gh pr create` was allowed. The copy now carries the index's time. A person rarely edits a file in the second it was committed or checked out; an agent can, and the tests did.
+
+## [3.11.0] - 2026-12-16
+
+`create-epic` made HTML screens for every epic with an interface, and they are the slowest part of the planning. Now the PO chooses. No config key changes, and an epic planned with screens works as before.
+
+Tested: `npm test` (297 tests, 6 new) and `claude plugin validate .`. The new tests read the skills' text.
+
+Not run: `create-epic` with a model, with either choice. Whether BMAD's designer writes a design in words that is enough to build from, and whether a dev's agent builds a good screen from it, is unknown until an epic is planned and built that way.
+
+### Added
+
+- **`create-epic`: the design's screens are optional** (step 1, "Screens"). Before the UI design stage it asks the PO once: with screens, recommended when the epic adds screens or changes how a flow works, or without them, with the design in words only. It doesn't ask when the PO already said it ("sin pantallas"), and it makes the screens when nobody chooses. Only the screens are skipped: the design stage, its approval and the design system stay.
+- **Without screens**, the designer writes for each screen or flow what the person sees and in which order, the texts, the states and the design file's components it uses, and each story with an interface says in its Design section what the person sees. A design the PO already has somewhere else (a Figma link, images, a PDF) is taken as it is, and not drawn again.
+- **The design page says so.** Its `## Pantallas` section starts with `Sin pantallas: esta épica se diseñó solo en texto, por decisión de <who> (<date>).`, so nobody takes the choice for files that didn't go up.
+
+### Changed
+
+- **`take-task`**, for a story of an epic designed without screens, builds from the story's Design section and the design file, says in the plan that there are no screens, and lists in the pull request what it decided about the layout.
+- **The story contract** (the plugin's default version): when the design has no screens, the Design section says what the person sees. A contract a project keeps in its wiki isn't changed by this.
+
+## [3.10.0] - 2026-12-16
+
+A dev took an epic one story at a time: `/orbit:take-task`, approve a plan, wait, and again for the next one. `/orbit:take-epic` takes every story the PO released in an epic: the dev approves all the plans in one sitting and the agent builds the stories one after another, still with one pull request per story. No config key changes, and `take-task` works as before.
+
+Tested: `npm test` (291 tests, 13 new) and `claude plugin validate .`. Four of the new tests run the git commands the skill gives, as it writes them, on a real repository with three stories stacked on one another: each worktree starts from its story's base and follows no branch; after a squash merge of the story below, the rebase leaves the stacked branch with only its own commits, and then the one above it; after a merge commit there is nothing to rewrite; the planning worktree shows the base branch's code without what the main checkout has uncommitted. Another test checks that every part of `take-task` the new skill sends the reader to exists under that name.
+
+Not run: **the skill itself.** No session here could call a model, so no epic was taken with it: not the planning of several stories ahead of the code, not the sitting, not a run of several stories, not coming back after a merge. Nothing was tried against GitHub either: a draft pull request whose base is another story's branch, GitHub pointing it at the base branch when that branch is deleted, `gh pr ready`. Moving the session between worktrees with Claude Code's `EnterWorktree` and a `path` comes from the tool's own description, not from a run. How well a plan written before the earlier stories exist holds up is the open question, and the first real epic will answer it.
+
+### Added
+
+- **`/orbit:take-epic <id>`**, for an Epic or a Feature. It is a queue over `take-task`: it reads that skill and adds only what changes when the stories are taken together.
+  - **The queue.** The stories and bugs in `ready` that are unassigned or the dev's, and the dev's already in progress. One in `draft`, someone else's, or one that doesn't meet the contract stays out, with every story that needs it, and the dev is told who moves each.
+  - **The order.** Each story after the ones it needs (the `predecessor` links, its Dependencies section, and what the plans show). A story that needs nothing starts from the base branch; one that needs an unmerged story starts from that story's branch.
+  - **The plans, together.** With Superpowers, every story is planned before any code, a later story against the earlier one's plan. The plans are saved in `.orbit/epics/AB<epic id>/` in the main checkout (not committed), each starting with the story's criteria as approved. The dev approves them in one sitting, all at once or story by story, and answers there what the run would otherwise stop to ask: reserving the stories, a worktree per story, which ignored files the tests need, follow-up items, comments for the PO, the deep security review.
+  - **The run.** One story at a time. A story moves to in progress at its turn, after checking that its criteria are still the ones that were approved. Its pull request is `take-task`'s, with the story's base as its base.
+  - **Stacked pull requests.** One that sits on another story's branch is opened as a draft, so it can't be merged into that branch by mistake, and names the other pull request by its number, never by its `AB#<id>`: `/orbit:sync` finds a story's pull requests by that id and holds a story back while one is open.
+  - **A story that can't go on** (a plan that no longer fits, a criterion that needs the PO, a blocker) is set aside with the ones that need it, and the run goes on. An approved plan whose content has to change is never re-approved by the agent.
+  - **Coming back.** The same command continues the run from its file (`run.md`) and the board: it moves merged stories on, and, with the dev's "yes", brings the next stacked pull request up to date (a rebase when the merge squashed the story below), points it at the base branch and marks it ready.
+  - **With Spec Kit** the plans can't be made ahead of the code, since its commands write each spec in the story's branch: each plan is approved at its story's turn.
+
+### Changed
+
+- **`take-task`**, on an Epic or a Feature, also offers `/orbit:take-epic`. After a merge it moves the story only when the pull request was merged into the base branch: one merged into another story's branch isn't delivered yet.
+- `setup` and `assign` name the new command where they say what comes next. The README has a section, "Tomar una épica entera", and the flow diagram shows the path.
+
+## [3.9.0] - 2026-12-16
+
+The map of the code followed the code only when the tech lead remembered to run `/orbit:map`, so a PO could plan an epic from a map several merges old. Now a repo can have a job that updates it after every merge. Nothing changes for a repo that doesn't add the job; there is no new config key.
+
+Tested: `npm test` (278 tests, 31 new) and `claude plugin validate .`. The new tests run each step of the job's workflow as a script, with stand-ins for `claude`, `npm` and `npx`: what the session is called with, which tools it gets, how the Azure DevOps token reaches the connector, and what makes the job pass or fail. Seen by hand, in headless sessions of Claude Code 2.1.346 with this checkout's plugin (`--plugin-dir`): `/orbit:map` is among the session's commands; the plugin's own connector starts and connects when it is given `ORBIT_ADO_AUTH=pat` and a `PERSONAL_ACCESS_TOKEN`, and lists the wiki's tools under the names the job allows; a connector started by the session receives the session's environment; and `--setting-sources user` leaves the repo's `.claude/settings.json` out.
+
+Not run: **the job itself, and the `auto` mode of `map` with a model.** No session here was signed in, so no model read the new step 8, and nothing was written to a wiki. The first real merge in a repo with a map and the two secrets is the test: read the job's summary and the map's first page after it. Until then, whether a model follows step 8 as written (the four areas limit, the hand-corrected lines, the exact form of the "Actualización automática" line) is unknown. Whether the token's single scope, Wiki: Read & write, is enough for the connector's calls wasn't tried either.
+
+### Added
+
+- **`references/orbit-map.yml`, an optional GitHub Actions job that updates the map after each merge.** On a push to the base branch that changes code, it checks out the repo with its history and the plugin, installs Claude Code at a pinned version and runs `/orbit:map auto` with nobody to ask. The session can read files, search, run eight read-only `git` commands and call the wiki's two tools; everything else is refused (`--permission-mode dontAsk`), and the repo's own `.claude/settings.json` isn't loaded. It never runs on a pull request, and one run at a time. It needs two repo secrets, `ANTHROPIC_API_KEY` (or `CLAUDE_CODE_OAUTH_TOKEN`) and `ORBIT_ADO_PAT`, an Azure DevOps token with the scope Wiki: Read & write; until both exist it warns and does nothing.
+- **`/orbit:map auto`** (step 8 of the skill): updates an existing map from the commit on its first page to `HEAD`, re-reading only the areas the commits touched, and changes only what the code now adds or contradicts. It makes no first map. It publishes nothing, and leaves the change for the tech lead, when the commits add, remove or rename an area or touch more than four. A line someone corrected by hand stays; if the code contradicts it, that goes to "Por confirmar con el equipo". It ends with one of four fixed lines (`orbit-map: updated`, `current`, `left for the tech lead`, `failed`).
+- **An automatic update is marked as not reviewed.** It leaves a line on the map's first page: `**Actualización automática:** de <reviewed commit> a <new commit> (<date>), sin revisar.` The tech lead's next `/orbit:map` starts from the reviewed commit, shows every capability of the areas changed since then, and takes the line off when they approve. `/orbit:map status`, `/orbit:context` (the report's `reference.reviewed`, and `INDEX.md`) and the other skills say when a plan leans on a change nobody reviewed.
+- **`scripts/map-auto-report.mjs`** reads the session's output and decides the job's result. The session's exit code doesn't say what happened to the map: a session can end clean without the plugin loaded, without the connector, or without having written anything. Updated, current and left for the tech lead pass (the last one with a warning on the run's page); anything else fails, with the reason and the skill's own report in the job's summary, plus the turns and the cost.
+- **`/orbit:setup lead` offers the job** for a repo that already has a map, after saying what it does, that nobody approves an update before it's published, what it costs and which secrets it needs. It never asks for a secret's value. Its report has a row for the job and whether the secrets' names are in the repo.
+
+### Changed
+
+- **`map`'s rule that the tech lead approves every page has one exception**, the `auto` run, and says so.
+- The README has a section, "El mapa al día"; the flow diagram shows the job after the merge.
+
+## [3.8.0] - 2026-12-16
+
+From a dev's review of a real story taken with Orbit 3.7.0 in a repo the tech lead hadn't set up: the agent moved a story from draft to in progress with a script of its own, took an approved criterion out of the story with only the dev's "yes", and wrote to the board outside the connector because its answers were long. One new optional config key, `language`; nothing changes without it.
+
+Tested: `npm test` (247 tests, 27 new, all in the guard) and `claude plugin validate .`. Of the 14 for the in-progress rule and the terminal writes, 9 were seen failing first and 5 passed from the start: they pin what must stay allowed. The 4 for the shortened write were written together with the code. Of the 7 for the filtered read, 5 were seen failing first, and so were the 2 for indented JSON. On one made-up item in the REST API's shape (6,507 characters, 1,983 of them its description and criteria), the hook's answer to a read was 3,079 characters and to a write 180. `live/guard-live-check.mjs` was run against a stand-in for `claude`, for both of its verdicts.
+
+Not run: any skill, on any story. **The shortened responses weren't seen in a live session**: that Claude Code gives the model the hook's answer in place of the connector's (`updatedMCPToolOutput`, as its hooks reference describes) is what `npm run check:live` checks, and it couldn't run where this was written (no signed-in `claude` in that shell). Neither was the shape of a real `tool_response` seen, nor a real item's size. If Claude Code ignores the hook's answer, the agent gets the full one, as before.
+
+### Added
+
+- **The guard blocks a story from entering `inProgress` before the PO approved it.** It remembers the state the board showed for each work item it read or wrote, and blocks the move when that state is `draft` or `closed`, for every role; a story whose state it hasn't seen must be read first, and a story can't be created in progress. Tasks aren't affected. Until now only `ready` and `closed` were guarded, so `draft` → `inProgress` went through, the connector included.
+- **The guard blocks work item writes from the terminal**: `PATCH`, `POST` or `DELETE` to `_apis/wit/workitems` or `_apis/wit/$batch` (curl, `az rest`, inline Python or Node), `az boards work-item update|create|delete|relation add|remove` and `az devops invoke --area wit` with a writing method. Reads are allowed. It sees the command line only: a script in a file is out of its sight, and the board's own rule is the guarantee. The Boards guide adds that rule ("Taken only from Ready").
+- **The guard shortens the connector's answer to a work item write** to each item's id, revision, type, state, assignee and parent, when the answer is over 2,000 characters and shows no failure. `ORBIT_GUARD_FULL_RESPONSES=1` keeps it whole.
+- **The guard filters what a work item read returns** (`get`, `get_batch`, comments): out go the API's `_links` and `url`s, the internal fields (area and iteration ids and levels, watermark, kanban `WEF_` columns) and the indentation; a person becomes `Name <account>` and a link to a work item its `id`. Every other field stays, a team's custom ones included. Only when the response is JSON, over 1,000 characters, and at least a fifth shorter afterwards. The same variable keeps it whole.
+- **`npm run check:live`** (`live/guard-live-check.mjs`, in the plugin's repo, not shipped with the plugin): a headless Claude Code session with this checkout's plugin and a stand-in connector, which says whether the model received the short answers. It touches no board.
+- **`take-task`: a change to the approved criteria goes to the PO** (step 4, "if the plan changes the criteria"). Taking a criterion out, moving it or rewording it needs a comment for the PO with what changes, where it goes and why, and their answer; the pull request has a "Scope changes" section. The skill never edits the criteria field.
+- **`take-task`: Boards is written only through the connector**, as a fixed rule, with the reason.
+- **`language` in `.claude/orbit.json`** (optional, e.g. `es`): Task titles (`CA1: …`, `PR y revisión`), the criteria's keywords (**Dado**, **Cuando**, **Entonces**, **Y**), comments and follow-up items are written in that language. `setup lead` proposes it from what the board already has (step 2.14). Without the key nothing changes: titles and keywords in English.
+
+### Fixed
+
+- **The guard lost the items of a response whose JSON is indented.** A line break between `"id"` and `"rev"` inside a text block hid every item from it: it then knew only one item of a batch read, by the fallback, and asked to read the others again before a state change. Line breaks and tabs are now read as spaces.
+
+### Changed
+
+- **Story contract (default version):** a criterion says what a person or another system can observe; how it's verified in the code goes in "Notes for the dev". A project whose contract is a wiki page keeps its own text.
+- **`take-task`** names the pull request's Task by what it is, not by its English title, so a board in another language can be resumed.
+
 ## [3.7.0] - 2026-12-14
 
 The skills' own text, after reading all eleven line by line: statements that their files or the plugin's code contradicted, and a step that delegated whatever the story's size. No change to the configuration.

@@ -18,7 +18,7 @@ A story (User Story or Product Backlog Item) is **ready to take** when it meets 
 
 1. **Context**: who it's for, what problem it solves and why now. Two to five sentences.
 2. **Scope**: what's in and, explicitly, what's out.
-3. **Design**: link to the UI design, the screen files the story implements (as the design page lists them), and the components of the repo's design file (`DESIGN.md`) the story uses; or "N/A" if there is no UI. A story that adds or changes a token or a component says so here.
+3. **Design**: link to the UI design, the screen files the story implements (as the design page lists them), and the components of the repo's design file (`DESIGN.md`) the story uses; or "N/A" if there is no UI. A story that adds or changes a token or a component says so here. When the design has no screens, the story says here what the person sees: the elements, their order, the texts and the states.
 4. **Architecture**: link to the applicable ADRs or architecture document. If none applies, say so.
 5. **Data and migrations**: whether the database schema changes. If not, "No schema change".
 6. **Dependencies**: other work items (`AB#123`) or external services it depends on.
@@ -38,7 +38,8 @@ This is the format BMAD's PO agent (`bmad-agent-po`) writes and `bmad-build` exp
 - One criterion per behavior. Cover failure paths too (invalid input, a service that doesn't answer), not only the happy path.
 - **Given** is the starting state, **When** is a single user action or event, **Then** is the observable result. Add extra lines with **And**.
 - In parentheses, the requirement it covers: the epic's `R<n>` or the PRD's `E0X-FR-xx`. Leave it out only for a standalone story with no epic.
-- Write the text in the team's language; keep the keywords (**Given**, **When**, **Then**, **And**) in English.
+- Write the text in the team's language. The keywords (**Given**, **When**, **Then**, **And**) stay in English, unless the repo's `.claude/orbit.json` sets `language`: then they are written in that language too (with `es`: **Dado**, **Cuando**, **Entonces**, **Y**), the same in every story of the project.
+- Each criterion says what a person or another system can observe. How it's verified in the code (a build command, a test's name, a file) goes in "Notes for the dev", not in a criterion: the PO approves criteria they can check themselves.
 - Behavior that must not change goes in the Scope section ("out"), not as a criterion.
 
 ## Acceptance criteria rules

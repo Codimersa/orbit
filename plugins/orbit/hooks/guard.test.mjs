@@ -2,7 +2,7 @@
 import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync, execFileSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -37,7 +37,7 @@ function run(input, { dir = repo, projectDir = dir, raw } = {}) {
     env: { ...process.env, CLAUDE_PROJECT_DIR: projectDir, ORBIT_GUARD_CACHE: cache, ORBIT_USER_FILE: userFile() },
     encoding: "utf8",
   });
-  return { code: r.status, err: r.stderr };
+  return { code: r.status, err: r.stderr, out: r.stdout };
 }
 const pre = (tool_name, tool_input, opts) => run({ hook_event_name: "PreToolUse", tool_name, tool_input }, opts);
 const post = (tool_name, tool_input, tool_response) =>
@@ -47,6 +47,8 @@ const setState = (id, value) =>
   pre(WRITE, { action: "update", id, updates: [{ op: "add", path: "/fields/System.State", value }] });
 const sawItem = (id, type) =>
   post(READ, { action: "get", id }, JSON.stringify({ id, rev: 3, fields: { "System.WorkItemType": type } }));
+const sawItemIn = (id, type, state) =>
+  post(READ, { action: "get", id }, JSON.stringify({ id, rev: 3, fields: { "System.WorkItemType": type, "System.State": state } }));
 
 // --- closing keywords in git and gh ---
 
@@ -106,7 +108,7 @@ test("compares state names without caring about case", () => {
 });
 
 test("allows the states the dev owns: in progress and pending acceptance", () => {
-  sawItem(10, "Product Backlog Item");
+  sawItemIn(10, "Product Backlog Item", "Ready");
   assert.equal(setState(10, "In Progress").code, 0);
   assert.equal(setState(10, "Ready for testing").code, 0);
 });
@@ -269,6 +271,41 @@ test("committing the tested code keeps the pass; changing a file doesn't", () =>
   writeFileSync(join(repo, "a.js"), "2\n");
   const r = bash(PR);
   assert.equal(r.code, 2);
+  assert.match(r.err, /files changed since `npm test` last passed/);
+});
+
+// git settles "did this file change?" by the file's size and times when it can, and reads the file
+// only when the file is as new as the index. The guard works on a copy of the index: a copy that
+// counts as newer than every file makes git trust the size and the times alone, and a change that
+// keeps the size, made in the second git last saw the file, then goes unseen.
+const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+const untilNextSecond = () => sleep(1000 - (Date.now() % 1000) + 30);
+const seconds = (file) => {
+  const st = statSync(file);
+  return `${Math.floor(st.mtimeMs / 1000)} ${Math.floor(st.ctimeMs / 1000)}`;
+};
+
+test("a change that keeps a file's size, made in the second git last saw the file, is still a change", (t) => {
+  const g = gitRepo();
+  const file = join(repo, "a.js");
+  // Commit, record the pass and change the file, all inside one second. On a slow machine a
+  // second can run out in the middle: then the times alone show the change, so try again.
+  let inOneSecond = false;
+  for (const content of ["a\n", "b\n", "c\n", "d\n", "e\n"]) {
+    untilNextSecond();
+    writeFileSync(file, content);
+    g("commit", "-q", "-a", "-m", "AB#1 same size");
+    const committed = seconds(file);
+    ran("npm test");
+    writeFileSync(file, "z\n");
+    inOneSecond = seconds(file) === committed;
+    if (inOneSecond) break;
+  }
+  if (!inOneSecond) return t.skip("the steps never fit in one second on this machine");
+  // The pull request comes later, as it does for a person: in another second.
+  untilNextSecond();
+  const r = bash(PR);
+  assert.equal(r.code, 2, "the file isn't the one the tests passed on");
   assert.match(r.err, /files changed since `npm test` last passed/);
 });
 
@@ -596,4 +633,317 @@ test("the PO role saved under the orbita name still counts", () => {
   const r = spawnSync(process.execPath, [GUARD], { input: JSON.stringify(input), env, encoding: "utf8" });
   rmSync(home, { recursive: true, force: true });
   assert.equal(r.status, 0, r.stderr);
+});
+
+// --- a story enters in progress only after the PO approved it ---
+
+test("blocks moving a story from draft to in progress, and says who approves it", () => {
+  sawItemIn(10, "Product Backlog Item", "New");
+  const r = setState(10, "In Progress");
+  assert.equal(r.code, 2);
+  assert.match(r.err, /from "New" to "In Progress".*PO moves it to "Ready"/);
+});
+
+test("a bug in draft is blocked the same way, and so is reopening a closed story", () => {
+  sawItemIn(11, "Bug", "New");
+  assert.equal(setState(11, "In Progress").code, 2);
+  sawItemIn(12, "Product Backlog Item", "Done");
+  assert.equal(setState(12, "In Progress").code, 2);
+});
+
+test("allows in progress from ready, when resuming, and when the PO sent the story back", () => {
+  for (const [id, state] of [[10, "Ready"], [11, "in progress"], [12, "Ready for testing"]]) {
+    sawItemIn(id, "Product Backlog Item", state);
+    assert.equal(setState(id, "In Progress").code, 0, state);
+  }
+});
+
+test("a story whose state it hasn't seen can't enter in progress: it asks to read it first", () => {
+  sawItem(10, "Product Backlog Item");
+  const r = setState(10, "In Progress");
+  assert.equal(r.code, 2);
+  assert.match(r.err, /Read it first/);
+  assert.match(setState(98, "In Progress").err, /Read it first/);
+});
+
+test("a Task enters in progress without any of this", () => {
+  sawItem(20, "Task");
+  assert.equal(setState(20, "In Progress").code, 0);
+});
+
+test("a story can't be created already in progress", () => {
+  const fields = [{ name: "System.State", value: "In Progress" }];
+  const r = pre(WRITE, { action: "create", workItemType: "Product Backlog Item", fields });
+  assert.equal(r.code, 2);
+  assert.match(r.err, /created/);
+  assert.equal(pre(WRITE, { action: "create", workItemType: "Task", fields }).code, 0);
+});
+
+test("the PO role doesn't skip the approval either: draft to in progress stays blocked", () => {
+  asRole("po");
+  sawItemIn(10, "Product Backlog Item", "New");
+  assert.equal(setState(10, "In Progress").code, 2);
+});
+
+test("remembers the state the board showed after a write", () => {
+  sawItemIn(10, "Product Backlog Item", "New");
+  post(WRITE, { action: "update", id: 10, updates: [{ op: "replace", path: "/fields/System.State", value: "Ready" }] },
+    JSON.stringify({ id: 10, rev: 4, fields: { "System.WorkItemType": "Product Backlog Item", "System.State": "Ready" } }));
+  assert.equal(setState(10, "In Progress").code, 0);
+});
+
+test("remembers each item's own state from a batch read", () => {
+  post(READ, { action: "get_batch", ids: [30, 31] }, JSON.stringify([
+    { id: 30, rev: 1, fields: { "System.State": "Ready", "System.WorkItemType": "Product Backlog Item" } },
+    { id: 31, rev: 4, fields: { "System.State": "New", "System.WorkItemType": "Product Backlog Item" } },
+  ]));
+  assert.equal(setState(30, "In Progress").code, 0);
+  assert.equal(setState(31, "In Progress").code, 2);
+});
+
+test("a batch is blocked by the one story still in draft, named by id", () => {
+  sawItem(20, "Task");
+  sawItemIn(10, "Product Backlog Item", "New");
+  const r = batch([20, "In Progress"], [10, "In Progress"]);
+  assert.equal(r.code, 2);
+  assert.match(r.err, /work item 10 /);
+});
+
+test("the in-progress rule is off while the config has no in-progress state", () => {
+  writeFileSync(join(repo, ".claude", "orbit.json"), JSON.stringify({ ...CONFIG, states: { ready: "Ready", closed: "Done" } }));
+  sawItemIn(10, "Product Backlog Item", "New");
+  assert.equal(setState(10, "In Progress").code, 0);
+});
+
+// --- writes to Boards from the terminal go around every check above ---
+
+test("blocks a work item write sent to the REST API from the terminal", () => {
+  const url = "https://dev.azure.com/codimersa/P/_apis/wit/workitems/590?api-version=7.1";
+  for (const cmd of [
+    `curl -X PATCH -H "Content-Type: application/json-patch+json" -d @body.json "${url}"`,
+    `curl --request POST "https://dev.azure.com/codimersa/P/_apis/wit/workitems/\$Task?api-version=7.1" -d '[]'`,
+    `python3 -c "import requests; requests.patch('${url}', json=[])"`,
+    `az rest --method patch --url "${url}" --body @b.json`,
+    `curl -X PATCH "https://dev.azure.com/codimersa/_apis/wit/\$batch?api-version=7.1" -d @b.json`,
+  ]) {
+    const r = bash(cmd);
+    assert.equal(r.code, 2, cmd);
+    assert.match(r.err, /connector/);
+  }
+});
+
+test("blocks the Azure CLI commands that write work items", () => {
+  for (const cmd of [
+    'az boards work-item update --id 590 --state "In Progress"',
+    'az boards work-item create --type Task --title x',
+    "az boards work-item delete --id 590 --yes",
+    "az boards work-item relation add --id 1 --relation-type parent --target-id 2",
+    "az devops invoke --area wit --resource workitems --route-parameters id=590 --http-method PATCH --in-file b.json",
+  ]) {
+    assert.equal(bash(cmd).code, 2, cmd);
+  }
+});
+
+test("allows reading work items from the terminal, and text that only mentions the API", () => {
+  const url = "https://dev.azure.com/codimersa/P/_apis/wit/workitems/590?api-version=7.1";
+  for (const cmd of [
+    `curl -s "${url}"`,
+    "az boards work-item show --id 590",
+    "az boards query --wiql \"SELECT [System.Id] FROM WorkItems\"",
+    `curl -X POST "https://dev.azure.com/codimersa/P/_apis/wit/workitemsbatch?api-version=7.1" -d @ids.json`,
+    'git commit -m "AB#590 guard: block PATCH to _apis/wit/workitems from the terminal"',
+    "az devops invoke --area wit --resource workitems --route-parameters id=590 --http-method GET",
+  ]) {
+    assert.equal(bash(cmd).code, 0, cmd);
+  }
+});
+
+// --- a write's response is the whole item: the agent gets the few fields it needs ---
+
+const bigItem = (id, state, extra = {}) => ({
+  id, rev: 7,
+  fields: { "System.WorkItemType": "Task", "System.State": state, "System.AssignedTo": { displayName: "Ana", uniqueName: "ana@example.com" }, "System.Parent": 578, "System.Description": "x".repeat(3000), ...extra },
+});
+const shortened = (r) => JSON.parse(r.out).hookSpecificOutput;
+
+test("shortens a long write response to id, rev, type, state, assignee and parent", () => {
+  const r = post(WRITE, { action: "update", id: 20, updates: [{ op: "replace", path: "/fields/System.State", value: "Done" }] }, [{ type: "text", text: JSON.stringify(bigItem(20, "Done")) }]);
+  assert.equal(r.code, 0);
+  const out = shortened(r);
+  assert.equal(out.hookEventName, "PostToolUse");
+  assert.equal(out.updatedMCPToolOutput.length, 1);
+  const body = JSON.parse(out.updatedMCPToolOutput[0].text);
+  assert.deepEqual(body.items, [{ id: 20, rev: 7, type: "Task", state: "Done", assignedTo: "ana@example.com", parent: 578 }]);
+  assert.match(body.note, /wit_work_item/);
+  assert.ok(out.updatedMCPToolOutput[0].text.length < 500);
+});
+
+test("shortens every item of a batch, and answers with a string when the response was one", () => {
+  const text = JSON.stringify([bigItem(20, "Done"), bigItem(21, "In Progress")]);
+  const r = post(WRITE, { action: "update_batch", batchUpdates: [] }, text);
+  const out = shortened(r).updatedMCPToolOutput;
+  assert.equal(typeof out, "string");
+  assert.deepEqual(JSON.parse(out).items.map((i) => [i.id, i.state]), [[20, "Done"], [21, "In Progress"]]);
+});
+
+test("leaves a response alone when it is short, shows a failure, or isn't a write", () => {
+  const small = JSON.stringify({ id: 20, rev: 7, fields: { "System.WorkItemType": "Task", "System.State": "Done" } });
+  assert.equal(post(WRITE, { action: "update", id: 20 }, small).out, "");
+  const failed = JSON.stringify({ count: 2, value: [{ code: 200, body: JSON.stringify(bigItem(20, "Done")) }, { code: 400, body: "rule" }] });
+  assert.equal(post(WRITE, { action: "update_batch", batchUpdates: [] }, failed).out, "");
+  assert.equal(post(READ, { action: "get", id: 20 }, JSON.stringify(bigItem(20, "Done"))).out, "");
+  assert.equal(post(WRITE, { action: "update", id: 20 }, "y".repeat(5000)).out, "");
+});
+
+test("keeps the whole response when ORBIT_GUARD_FULL_RESPONSES is set, and when the board kept another state", () => {
+  process.env.ORBIT_GUARD_FULL_RESPONSES = "1";
+  try {
+    assert.equal(post(WRITE, { action: "update", id: 20 }, JSON.stringify(bigItem(20, "Done"))).out, "");
+  } finally {
+    delete process.env.ORBIT_GUARD_FULL_RESPONSES;
+  }
+  const r = post(WRITE, { action: "update", id: 20, updates: [{ op: "replace", path: "/fields/System.State", value: "Done" }] }, JSON.stringify(bigItem(20, "To Do")));
+  assert.equal(r.code, 2);
+  assert.equal(r.out, "");
+});
+
+// --- a read's response carries the API's own plumbing: the agent gets the item without it ---
+
+const ORG = "https://dev.azure.com/example-org";
+const person = (name, mail) => ({
+  displayName: name,
+  url: `${ORG}/_apis/Identities/3f2c1b9a`,
+  _links: { avatar: { href: `${ORG}/_apis/GraphProfile/MemberAvatars/aad.xyz` } },
+  id: "3f2c1b9a-0000-4000-8000-000000000001",
+  uniqueName: mail,
+  imageUrl: `${ORG}/_apis/GraphProfile/MemberAvatars/aad.xyz`,
+  descriptor: "aad.MzNmMmMxYjk",
+});
+const restItem = (id, extra = {}) => ({
+  id,
+  rev: 7,
+  fields: {
+    "System.AreaPath": "Sample",
+    "System.AreaId": 12,
+    "System.IterationPath": "Sample\\Sprint 4",
+    "System.IterationLevel1": "Sample",
+    "System.WorkItemType": "Product Backlog Item",
+    "System.State": "To Do",
+    "System.AssignedTo": person("Ana Example", "ana@example.com"),
+    "System.ChangedBy": person("Luis Example", "luis@example.com"),
+    "System.ChangedDate": "2026-12-14T23:02:11.4Z",
+    "System.Watermark": 9911,
+    "System.Title": "Publish the docs site",
+    "WEF_0A1B2C3D_Kanban.Column": "To Do",
+    "System.Description": "The reader opens the docs site and finds the page. ".repeat(20),
+    "Microsoft.VSTS.Common.AcceptanceCriteria": "1. **Site published**\n   **Given** a merged change",
+    "Custom.AcceptanceEvidence": "screenshot attached",
+    "System.Parent": 500,
+    ...extra,
+  },
+  relations: [
+    { rel: "System.LinkTypes.Hierarchy-Reverse", url: `${ORG}/1111-2222/_apis/wit/workItems/500`, attributes: { isLocked: false, name: "Parent" } },
+    { rel: "System.LinkTypes.Related", url: `${ORG}/1111-2222/_apis/wit/workItems/579`, attributes: { isLocked: false, name: "Related", comment: "moved criterion 6" } },
+    { rel: "ArtifactLink", url: "vstfs:///GitHub/PullRequest/abc%2f614", attributes: { name: "GitHub Pull Request" } },
+  ],
+  _links: { self: { href: `${ORG}/_apis/wit/workItems/${id}` }, workItemUpdates: { href: `${ORG}/_apis/wit/workItems/${id}/updates` }, fields: { href: `${ORG}/_apis/wit/fields` } },
+  url: `${ORG}/1111-2222/_apis/wit/workItems/${id}`,
+});
+const asBlocks = (value) => [{ type: "text", text: JSON.stringify(value, null, 2) }];
+const filtered = (r) => JSON.parse(r.out).hookSpecificOutput.updatedMCPToolOutput;
+
+test("a read comes back without the API's links and internal fields, and keeps what the story says", () => {
+  const original = asBlocks(restItem(10));
+  const out = filtered(post(READ, { action: "get", id: 10, expand: "All" }, original));
+  assert.equal(out.length, 1);
+  assert.equal(out[0].type, "text");
+  const item = JSON.parse(out[0].text);
+  assert.equal(item._links, undefined);
+  assert.equal(item.url, undefined);
+  for (const gone of ["System.AreaId", "System.IterationLevel1", "System.Watermark", "WEF_0A1B2C3D_Kanban.Column"]) {
+    assert.equal(gone in item.fields, false, gone);
+  }
+  const whole = restItem(10).fields;
+  for (const kept of ["System.Title", "System.State", "System.WorkItemType", "System.Description", "Microsoft.VSTS.Common.AcceptanceCriteria", "Custom.AcceptanceEvidence", "System.Parent", "System.AreaPath", "System.IterationPath", "System.ChangedDate"]) {
+    assert.deepEqual(item.fields[kept], whole[kept], kept);
+  }
+  assert.equal(item.id, 10);
+  assert.equal(item.rev, 7);
+  assert.ok(out[0].text.length < original[0].text.length * 0.6, `${out[0].text.length} of ${original[0].text.length}`);
+});
+
+test("people come as name and account, and linked work items by id", () => {
+  const item = JSON.parse(filtered(post(READ, { action: "get", id: 10 }, asBlocks(restItem(10))))[0].text);
+  assert.equal(item.fields["System.AssignedTo"], "Ana Example <ana@example.com>");
+  assert.equal(item.fields["System.ChangedBy"], "Luis Example <luis@example.com>");
+  assert.deepEqual(item.relations, [
+    { rel: "System.LinkTypes.Hierarchy-Reverse", name: "Parent", id: 500 },
+    { rel: "System.LinkTypes.Related", name: "Related", id: 579, comment: "moved criterion 6" },
+    { rel: "ArtifactLink", name: "GitHub Pull Request", url: "vstfs:///GitHub/PullRequest/abc%2f614" },
+  ]);
+});
+
+test("filters every item of a batch read, and a list of comments", () => {
+  const batch = filtered(post(READ, { action: "get_batch", ids: [10, 11] }, asBlocks([restItem(10), restItem(11)])));
+  assert.deepEqual(JSON.parse(batch[0].text).map((i) => [i.id, i._links, i.fields["System.AssignedTo"]]), [
+    [10, undefined, "Ana Example <ana@example.com>"],
+    [11, undefined, "Ana Example <ana@example.com>"],
+  ]);
+  const comment = (id) => ({ workItemId: 10, id, version: 1, text: "Please validate criterion 2. ".repeat(10), createdBy: person("Ana Example", "ana@example.com"), createdDate: "2026-12-14T23:02:11Z", url: `${ORG}/_apis/wit/workItems/10/comments/${id}` });
+  const comments = JSON.parse(filtered(post(READ, { action: "list_comments", id: 10 }, asBlocks({ totalCount: 2, count: 2, comments: [comment(1), comment(2)] })))[0].text);
+  assert.equal(comments.comments[1].createdBy, "Ana Example <ana@example.com>");
+  assert.equal(comments.comments[1].url, undefined);
+  assert.match(comments.comments[1].text, /criterion 2/);
+});
+
+test("answers with a string when the read's response was one", () => {
+  const out = filtered(post(READ, { action: "get", id: 10 }, JSON.stringify(restItem(10), null, 2)));
+  assert.equal(typeof out, "string");
+  assert.equal(JSON.parse(out).fields["System.Title"], "Publish the docs site");
+});
+
+test("leaves a read alone when it isn't JSON, when there is little to take out, and when asked to", () => {
+  assert.equal(post(READ, { action: "get", id: 10 }, "not json ".repeat(400)).out, "");
+  const lean = [{ id: 30, rev: 1, fields: { "System.State": "To Do", "System.WorkItemType": "Task", "System.Title": "AC1: " + "x".repeat(1500) } }];
+  assert.equal(post(READ, { action: "get_batch", ids: [30] }, JSON.stringify(lean)).out, "");
+  assert.equal(post(READ, { action: "get", id: 10 }, { something: "else", id: 10 }).out, "");
+  process.env.ORBIT_GUARD_FULL_RESPONSES = "1";
+  try {
+    assert.equal(post(READ, { action: "get", id: 10 }, asBlocks(restItem(10))).out, "");
+  } finally {
+    delete process.env.ORBIT_GUARD_FULL_RESPONSES;
+  }
+});
+
+test("still remembers type and state from a read it filtered", () => {
+  post(READ, { action: "get", id: 10 }, asBlocks(restItem(10, { "System.State": "New" })));
+  assert.equal(setState(10, "In Progress").code, 2);
+  assert.equal(setState(10, "Done").code, 2);
+});
+
+test("an object that only looks like a person or a link is left as it is", () => {
+  const typeInfo = { name: "Task", states: [{ name: "To Do", category: "Proposed" }], fields: [{ displayName: "Title", referenceName: "System.Title", note: "x".repeat(1200) }], _links: { self: { href: "y".repeat(600) } } };
+  const out = JSON.parse(filtered(post(READ, { action: "get_type", workItemType: "Task" }, asBlocks(typeInfo)))[0].text);
+  assert.equal(out.fields[0].displayName, "Title");
+  assert.deepEqual(out.states, typeInfo.states);
+});
+
+// --- the connector may indent its JSON: line breaks inside a text block must not hide the items ---
+
+test("remembers every item of a batch read whose JSON is indented", () => {
+  post(READ, { action: "get_batch", ids: [30, 31] }, asBlocks([
+    { id: 30, rev: 1, fields: { "System.WorkItemType": "Task", "System.State": "To Do" } },
+    { id: 31, rev: 4, fields: { "System.WorkItemType": "Product Backlog Item", "System.State": "New" } },
+  ]));
+  assert.equal(setState(30, "Done").code, 0);
+  assert.equal(setState(31, "Done").code, 2);
+  assert.match(setState(31, "In Progress").err, /from "New"/);
+});
+
+test("shortens a write response whose JSON is indented, the nested body of a batch included", () => {
+  const one = shortened(post(WRITE, { action: "update", id: 20 }, asBlocks(bigItem(20, "Done")))).updatedMCPToolOutput;
+  assert.deepEqual(JSON.parse(one[0].text).items, [{ id: 20, rev: 7, type: "Task", state: "Done", assignedTo: "ana@example.com", parent: 578 }]);
+  const nested = { count: 2, value: [20, 21].map((id) => ({ code: 200, body: JSON.stringify(bigItem(id, "Done"), null, 2) })) };
+  const two = shortened(post(WRITE, { action: "update_batch", batchUpdates: [] }, asBlocks(nested))).updatedMCPToolOutput;
+  assert.deepEqual(JSON.parse(two[0].text).items.map((i) => [i.id, i.state]), [[20, "Done"], [21, "Done"]]);
 });

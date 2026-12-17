@@ -70,4 +70,4 @@ If a call fails, don't retry in a loop. Continue with the next item.
 
 ## 6. Report
 
-A table with what was released and to whom (links `https://dev.azure.com/<organization>/<project>/_workitems/edit/<id>`), what was left out and why. Remind the PO of what comes next: the dev takes it with `/orbit:take-task <id>`; when the work is merged it comes back to them in `pendingAcceptance` to test, and closing it is still done in Boards.
+A table with what was released and to whom (links `https://dev.azure.com/<organization>/<project>/_workitems/edit/<id>`), what was left out and why. Remind the PO of what comes next: the dev takes it with `/orbit:take-task <id>`, or every released story of an epic with `/orbit:take-epic <id>`; when the work is merged it comes back to them in `pendingAcceptance` to test, and closing it is still done in Boards.

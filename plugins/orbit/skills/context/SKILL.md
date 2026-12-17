@@ -34,7 +34,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/wiki-pull.mjs"
 
 With `status`, add `--status`: it compares and reports, and writes nothing (don't touch `.gitignore` either). Its report is shorter: only `missing` and each page's path and state. It has no `reference`, `contract`, `failed`, `attachments` or `ideaState`, and a `reference` that isn't there doesn't mean there is no map. For step 5, take the map, the contract and the ideas' states from the local copy's `INDEX.md` when there is one, saying when it was brought (`pulledAt` in `index.json`); otherwise say they aren't known until the pages are brought.
 
-It reads `.claude/orbit.json`, uses the person's Azure CLI session, and prints a JSON report: `missing` (which of the four paths don't exist in the wiki), `reference` (the map of the code and the commit it was made from, or null), `contract` (the story contract page and its local file, or null when the wiki doesn't have it, which isn't an error), `failed`, and each page with its state: `new`, `changed`, `same`, or `gone` (deleted from the wiki, so its local file was removed). For ideas it adds `ideaState`: `borrador`, `lista`, another value as the page wrote it, or empty when the page has no state line.
+It reads `.claude/orbit.json`, uses the person's Azure CLI session, and prints a JSON report: `missing` (which of the four paths don't exist in the wiki), `reference` (the map of the code and the commit it was made from, with `reviewed` when automatic runs updated it after the tech lead's last review; or null), `contract` (the story contract page and its local file, or null when the wiki doesn't have it, which isn't an error), `failed`, and each page with its state: `new`, `changed`, `same`, or `gone` (deleted from the wiki, so its local file was removed). For ideas it adds `ideaState`: `borrador`, `lista`, another value as the page wrote it, or empty when the page has no state line.
 
 It writes, under `.orbit/wiki/`:
 
@@ -80,7 +80,7 @@ A short table: page, state (new, changed, same, gone), and for ideas whether the
 
 - Where the copy is (`.orbit/wiki/`, starting at `INDEX.md`) and that it's read only.
 - What the project is missing: no context page, ideas with no state or still in draft, an epic without a PRD page.
-- The map of the code: if `reference` is null and the repo has code, say there is no map and that `/orbit:map` makes it (a tech lead's job). If there is one, say how far behind the code it is: `git rev-list --count <reference.commit>..HEAD`; more than zero means the tech lead should run `/orbit:map` again.
+- The map of the code: if `reference` is null and the repo has code, say there is no map and that `/orbit:map` makes it (a tech lead's job). If there is one, say how far behind the code it is: `git rev-list --count <reference.commit>..HEAD`; more than zero means the tech lead should run `/orbit:map` again. If `reference.reviewed` is there, the repo's `orbit-map` job updated the map after merges and nobody has reviewed those updates since that commit: say so, and that the tech lead's `/orbit:map` is the review.
 - The story contract: say where the one in force is (the wiki page, or the repo's copy when the wiki has none). Only for a tech lead, and only when the wiki has none: `/orbit:setup lead` publishes it there, so every repo of the project uses the same one.
 - What comes next: `/orbit:idea` to write or finish an idea, `/orbit:create-epic <idea>` to turn a finished one into stories.
 

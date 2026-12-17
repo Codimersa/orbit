@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, writeFileSync, existsSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { flatten, localFile, classify, ideaState, summary, pageLink, renderIndex, pull, readConfig, attachmentNames } from "./wiki-pull.mjs";
+import { flatten, localFile, classify, ideaState, summary, pageLink, renderIndex, pull, readConfig, attachmentNames, referenceCommit, referenceReviewed } from "./wiki-pull.mjs";
 
 const CONFIG = {
   organization: "codimersa",
@@ -208,6 +208,38 @@ test("the reference path can be changed in the configuration", async () => {
   const config = { ...CONFIG, wiki: { ...CONFIG.wiki, referencePath: "/Mapa" } };
   const r = await pull({ config, out, api: fakeWiki({ "/Mapa": "x", "/Ideas": "c" }).api, today: "2026-12-04" });
   assert.ok(r.pages.some((p) => p.path === "/Mapa"));
+});
+
+// The map's first page after `/orbit:map auto` wrote to it: the commit it describes now, and under
+// it the line that says from which commit nobody has reviewed it.
+const AUTO_INDEX =
+  "# Referencia del sistema\n\n**Commit:** `def5678` (2026-12-16) · **Rama:** main · **Generado por:** /orbit:map · **Revisado por:** Ana\n\n" +
+  "**Actualización automática:** de `abc1234` a `def5678` (2026-12-16), sin revisar. El tech lead la revisa con `/orbit:map`.\n";
+
+test("referenceReviewed reads the commit the tech lead reviewed up to, from the line automatic runs leave", () => {
+  assert.equal(referenceReviewed(AUTO_INDEX), "abc1234");
+  assert.equal(referenceCommit(AUTO_INDEX), "def5678", "the map still describes the newest commit");
+  assert.equal(referenceReviewed("Actualizacion automatica: de `abc1234` a `def5678`"), "abc1234", "without bold or accents");
+  assert.equal(referenceReviewed("# Mapa\n\n**Commit:** `abc1234` (2026-12-01)\n"), "", "a map with no automatic updates");
+  assert.equal(referenceReviewed("La actualización automática quedó en `abc1234`."), "", "only as a line of its own");
+});
+
+test("pull says from which commit the map has automatic updates nobody reviewed, and stops once the tech lead did", async () => {
+  const out = mkdtempSync(join(tmpdir(), "wiki-pull-"));
+  const index = () => readFileSync(join(out, "INDEX.md"), "utf8");
+  const first = await pull({ config: CONFIG, out, api: fakeWiki({ "/Referencia": AUTO_INDEX, "/Ideas": "c" }).api, today: "2026-12-16" });
+  assert.deepEqual(first.reference, { path: "/Referencia", commit: "def5678", reviewed: "abc1234" });
+  assert.match(index(), /made from commit `def5678`; updated by automatic runs since `abc1234`, not reviewed by the tech lead yet/);
+
+  // Nothing changed in the wiki: the page isn't fetched again, and the copy still knows.
+  const again = await pull({ config: CONFIG, out, api: fakeWiki({ "/Referencia": AUTO_INDEX, "/Ideas": "c" }).api, today: "2026-12-17" });
+  assert.equal(again.pages.find((p) => p.path === "/Referencia").state, "same");
+  assert.equal(again.reference.reviewed, "abc1234");
+
+  const reviewed = "# Referencia del sistema\n\n**Commit:** `fff9999` (2026-12-18) · **Revisado por:** Ana\n";
+  const after = await pull({ config: CONFIG, out, api: fakeWiki({ "/Referencia": reviewed, "/Ideas": "c" }).api, today: "2026-12-18" });
+  assert.deepEqual(after.reference, { path: "/Referencia", commit: "fff9999" });
+  assert.doesNotMatch(index(), /automatic runs/);
 });
 
 // --- the story contract ---

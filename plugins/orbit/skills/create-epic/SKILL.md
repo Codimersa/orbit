@@ -42,7 +42,7 @@ Talk to the user in their language (the team works in Spanish). The person using
 
 **Size the idea first.** If the whole idea fits in one story (one behavior, a dev finishes it in three days or less, nothing to split), say so and ask the PO to choose:
 
-- **A single story** (suggest this one): skip the PRD, design and architecture stages. Ask only `bmad-agent-po` to write the story with the contract's sections and criteria, taking its requirements straight from the idea page. In steps 3 and 4 publish no epic and no epic pages: create just the story, with a link to the idea page in its Context, the tags `bmad; orbit`, and no parent unless the PO names an existing epic or feature. The contract check, the PO's approval to publish and the read-back still apply.
+- **A single story** (suggest this one): skip the PRD, design and architecture stages. Ask only `bmad-agent-po` to write the story with the contract's sections and criteria, taking its requirements straight from the idea page. In steps 3 and 4 publish no epic and no epic pages: create just the story, with a link to the idea page in its Context, its tags (step 4, "Tags"), and no parent unless the PO names an existing epic or feature. For something an existing epic left out, `/orbit:add-story` is the direct way: it writes the story from that epic's approved documents and checks it against the stories the epic already has. The contract check, the PO's approval to publish and the read-back still apply.
 - **A full epic**: the stages below. Right when the idea is the first slice of something bigger.
 
 If the PO doesn't answer or isn't sure, go with the full epic.
@@ -53,7 +53,7 @@ Invoke the BMAD agents as skills, in this order. Use the exact name shown in you
 |---|---|---|---|
 | Clarify the idea | `bmad-agent-analyst` or `bmad-brainstorming` | Only if the idea is vague. | — |
 | PRD | `bmad-agent-pm` (John) | Always in this flow. | PM |
-| UI design | `bmad-agent-ux-designer` (Sally) | Only if the epic has a user interface. Works inside the repo's design system (below). | PM or PO; tech lead for changes to `DESIGN.md` |
+| UI design | `bmad-agent-ux-designer` (Sally) | Only if the epic has a user interface. Works inside the repo's design system (below). Its screens are optional ("Screens", below). | PM or PO; tech lead for changes to `DESIGN.md` |
 | Architecture | `bmad-agent-architect` (Winston) | When there are shared technical decisions. In existing code, before slicing into stories. Ask him to link the repo's existing ADRs instead of restating them. | Tech lead |
 | Epic and stories | `bmad-agent-po` (Sofia) | Always. Ask her to write each story with the contract's sections and criteria. | PO |
 
@@ -63,10 +63,23 @@ Invoke the BMAD agents as skills, in this order. Use the exact name shown in you
 2. **It's missing or has `TODO`**: this is the first epic with an interface, so the design system gets defined now. Tell the PO in plain words ("todavía no está definido cómo se ve el producto: colores, letras, botones; lo definimos ahora, una sola vez"). If the file is missing, start from `${CLAUDE_PLUGIN_ROOT}/references/DESIGN.md`. Ask Sally to fill in its sections with the PO (and the designer, if the team has one), asking the questions in each section's comment, in one or two batches: brand and references, colors, type, spacing, components. What nobody can answer yet stays `TODO` and blocks nothing but the screens that need it. Run the lint on the result and fix its errors; mention its contrast warnings to the PO. The tech lead approves the file before it's published.
 3. The design file is a repo file, not a wiki page, and this skill never commits to the repo. Save the new or changed file as a draft next to the design in `_bmad-output/`, and make adopting it part of the epic's first story: its Scope says to copy the draft to the `design` path, "Notes for the dev" gives the draft's path, and one criterion says the design file passes the lint with no `TODO` in the parts the story uses. The `Diseno UX` wiki page includes the draft, so the PO and the tech lead review it there.
 
-**Screens** (only when the epic has a user interface). Sally's screens are HTML files in the run's folder under `_bmad-output/`, which git ignores: until step 3 publishes them, they exist only on this machine.
+**Screens** (only when the epic has a user interface). They are optional. The UI design stage and its approval always happen for an epic with an interface, and so does the design system above; what the PO chooses is whether the design comes with screens. Before that stage, ask once, with the question tool, saying what each choice means:
+
+- **With screens** (recommended when the epic adds screens or changes how a flow works): Sally makes each screen as an HTML file. It's the slowest part of the planning, and it's what the PO approves by looking and what the dev builds from.
+- **Without screens**: Sally writes the design in words only. Faster. What the words don't say, the dev decides while building, so it fits an epic that reuses screens the product already has, or changes little of what a person sees.
+
+Don't ask when the PO already said it, in the arguments or earlier in the run ("sin pantallas", "sin mockups", "solo texto", "con pantallas"), and don't ask it twice in one run. With no answer, or a PO who isn't sure, make the screens.
+
+**With screens.** Sally's screens are HTML files in the run's folder under `_bmad-output/`, which git ignores: until step 3 publishes them, they exist only on this machine.
 
 - Ask her for one HTML per screen or flow, named after it (`correo-flujo.html`) and self-contained: its styles and images inside the file, nothing loaded from a folder next to it. Others will open that file alone.
 - The directions and trials the PO turned down aren't published. When the PO approves the design, show the list of files that will go to the wiki and keep their paths for step 3.
+
+**Without screens.** Tell Sally not to make HTML, images or any other mockup, and to write, for each screen or flow: what the person sees and in which order, the texts, the states (empty, loading, error, no permission), what each action does, and the design file's components it uses. The PO approves that text as the design. Then:
+
+- If the PO has the design somewhere else (a Figma link, images, a PDF), take the links and the files as they are. Sally writes from them and doesn't draw them again. The files go to the wiki in step 3 like any screen; the links go on the design page.
+- Tell `bmad-agent-po` there are no screens to point to: each story with an interface says in its Design section what the person sees in that story (the elements, their order, the texts, the states), taken from the approved design.
+- Keep who decided it and the date, for the design page (step 3).
 
 **Code graph** (optional; skip it silently if `command -v graphify` fails or the repo has no code yet). Before the architecture stage, run it yourself; the PO doesn't need to know the commands:
 
@@ -125,6 +138,7 @@ It sends each file to the wiki as an attachment, byte for byte, and makes a capt
 - In the `Diseno UX` page write a section `## Pantallas` with one entry per screen: its name, one line on what it shows, and the report's `markdown` exactly as given (the capture, then the link). Say once in that section that the link downloads the HTML, which opens in a browser: the wiki shows the capture, not the HTML.
 - Tell the PO what `failed` and `notes` say, in plain words. A note that an HTML "needs files that don't go up with it" means others will see it broken: go back to Sally for a self-contained file and run the program again.
 - Never upload a file any other way (not through the MCP, not pasted into the page), and never anything that isn't the approved design.
+- **An epic designed without screens** still has the `## Pantallas` section, so nobody takes the choice for files that got lost. It starts with one line, in this form: `Sin pantallas: esta épica se diseñó solo en texto, por decisión de <who> (<date>).` Under it go the links to a design kept somewhere else, and the files the PO gave, uploaded as above. Don't run the program when there is no file to send, and never write there that screens are missing or not uploaded yet: that's the case of exit code 3, below.
 
 | Exit code | Meaning | What to do |
 |---|---|---|
@@ -149,17 +163,25 @@ With the Azure DevOps MCP, in the configured `project`:
 2. **Features** (only if BMAD split the epic into features and the team's backlog shows Features): same as above, type `Feature`. Otherwise stories hang directly from the epic.
 3. **Stories**: for each one, `create` with the type in `workItemTypes.story` (`User Story` if missing) and these fields:
    - `System.Title`
-   - `System.Description` in `Markdown`, with the contract's sections; the Design and Architecture sections link to the wiki pages, and a story with screens names in Design the files it implements, as they appear under `## Pantallas`
-   - `Microsoft.VSTS.Common.AcceptanceCriteria` in `Markdown`, with the numbered list
+   - `System.Description` in `Markdown`, with the contract's sections; the Design and Architecture sections link to the wiki pages, and a story with screens names in Design the files it implements, as they appear under `## Pantallas`; in an epic designed without screens, a story with an interface says there what the person sees
+   - `Microsoft.VSTS.Common.AcceptanceCriteria` in `Markdown`, with the numbered list. If `.claude/orbit.json` has `language`, the criteria's keywords are in that language, as the contract says (with `es`: **Dado**, **Cuando**, **Entonces**, **Y**), and so is every title and text written to Boards
    - `System.State` = the configured `draft` state
-   - `System.Tags` = `bmad; orbit` (items created when the plugin was called `orbita` or `ai-flow` carry that tag instead; the check above looks for all three, and their tags are left as they are)
+   - `System.Tags`: see "Tags", below
 
-   The epic and features get the same tags: the duplicate check above depends on them.
+   The epic and features get `bmad; orbit` and nothing else: the duplicate check above depends on `orbit`. Items created when the plugin was called `orbita` or `ai-flow` carry that tag instead; the check looks for all three, and their tags are left as they are.
 4. **Hierarchy**: `mcp__azure-devops__wit_work_item_link_write`, action `link`, type `parent`, from each story to its feature or epic.
 5. **No Tasks here.** Tasks come from the dev's approved plan in `take-task`.
 6. **Dependencies**: if a story depends on another, link them with types `predecessor` and `successor`.
 
-After creating everything, read the items back (`wit_work_item`, action `get_batch`) and check each one: the state is `draft`, the parent is the right feature or epic, and the acceptance criteria field isn't empty. Fix what doesn't match, once; report what still doesn't.
+**Tags.** Every story gets `bmad; orbit`, and after them each of these that applies, so the board can be filtered by what a story touches. They come from the story's own sections and from nothing else:
+
+- `ui`: its Design section isn't "N/A".
+- `data`: its "Data and migrations" section isn't "No schema change".
+- `security`: it touches a sensitive surface: input that comes from outside the system, sign-in or sessions, who is allowed to do what, secrets, files and uploads, or personal or financial data.
+
+A story that touches none of them carries only `bmad; orbit`. Never add another tag, and never translate these: searches use them as written. They are for people looking at the board: the skills read a story's sections, not its tags, and the PO can change a tag in Boards.
+
+After creating everything, read the items back (`wit_work_item`, action `get_batch`) and check each one: the state is `draft`, the parent is the right feature or epic, the acceptance criteria field isn't empty and the tags are there. Fix what doesn't match, once; report what still doesn't.
 
 If a call fails or times out, don't retry in a loop, and query for the item (same title, same parent) before creating it again: it may exist. Report what was created and what wasn't, with IDs. Running this skill again continues from there: the check above finds what was already created.
 
@@ -171,3 +193,4 @@ Show a table with ID, type, title and link (`https://dev.azure.com/<organization
 
 - Review each story and move it to `ready` when a dev should take it: in Boards, or here with `/orbit:assign <id> [person]`, which also assigns it.
 - From now on, stories change in Boards and documents in the wiki, not in `_bmad-output/`.
+- If the epic turns out to have left something out, `/orbit:add-story <epic id>` adds the stories without planning the epic again.

@@ -85,6 +85,7 @@ Names must match `.claude/orbit.json` exactly. If you rename a state later, upda
 | Only the PO closes | *Current user is not member of group* `Product Owners` | *Restrict the transition to state* `Closed` |
 | Criteria required to be Ready | *A work item state changes to* `Ready` | *Make required* `Acceptance Criteria` |
 | Owner required to start | *A work item state changes to* `Active` | *Make required* `Assigned To` |
+| Taken only from Ready | *A work item state is* `New` | *Restrict the transition to state* `Active` |
 | Evidence required to close (optional) | *A work item state changes to* `Closed` | *Make required* a new field `Acceptance Evidence` |
 
 For the last one, create the field under *User Story → New field* (rich text), so the PO leaves the evidence in the work item instead of scattering it in comments.
@@ -157,10 +158,11 @@ Finally, point the repo at the new project: in `.claude/orbit.json`, set `"proje
 ## Considerations
 
 - **Bypass rules permission.** Rules don't apply to anyone with *Bypass rules on work item updates* (usually administrators) or to API calls with `bypassRules`. The agent acts with the dev's identity through the MCP, so **no dev or PO should have that permission**. Check the project administrators group.
+- **A story is taken only after the PO approved it.** Without the "Taken only from Ready" rule, anyone can move a story from `New` straight to `Active` (`In Progress` in the Scrum variant: restrict that state instead), and the PO's approval is skipped. The plugin's guard blocks the agent from doing it through the connector and from writing work items with `az boards` or the REST API on the command line, but it can't see what a script in a file does: the board's rule is the guarantee.
 - **The MCP doesn't bypass rules.** If `take-task` tried to close a story, Boards would reject it. That's the real guarantee that only the PO closes; the plugin's instructions are the first layer.
 - **Licenses.** POs can use the free *Stakeholder* license (create and edit stories, change states). Devs need *Basic*. Confirm a Stakeholder can use the MCP with their account before assigning licenses.
 - **Entra accounts.** The MCP's interactive sign-in works with Entra work accounts; personal Microsoft accounts (MSA) may fail.
 - **Epics and Features don't change.** The new states are only for User Story (and Bug, if you decide so).
 - **PR links come from the GitHub app, not the MCP.** The MCP's PR-linking tools only work with Azure Repos. If the Azure Boards app isn't installed on a repo, its PRs won't show on the story.
-- **Test it before the pilot.** With an account outside `Product Owners`, try to close a story and to move one to Ready: both must fail. Open a PR with `Fixes AB#<id>`: `orbit-checks` must fail.
+- **Test it before the pilot.** With an account outside `Product Owners`, try to close a story, to move one to Ready and to move one from New to the in-progress state: all three must fail. Open a PR with `Fixes AB#<id>`: `orbit-checks` must fail.
 - **Renaming states later** breaks the flow until `.claude/orbit.json` is updated. Decide the names once.

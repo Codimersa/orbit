@@ -1,0 +1,153 @@
+# Orbit map: after every merge to the base branch, an agent updates the map of the code in the
+# project wiki (/Referencia), so the PO plans from what the system does that day and not from the
+# last time someone ran /orbit:map.
+#
+# What it does: starts Claude Code on GitHub's runner with the orbit plugin and runs
+# `/orbit:map auto`. That reads the areas the merge touched and changes only the map's pages.
+# What it can't do: the job allows reading files, searching, read-only git and the wiki's two
+# tools. It can't edit the repo, commit, touch Azure Boards or run anything else.
+#
+# Nobody approves an update before it is published. The map's first page says from which commit
+# it hasn't been reviewed; the tech lead's next `/orbit:map` is the review, and the wiki keeps
+# every earlier version. A change that adds or removes an area, or touches more than four, is not
+# published: the job leaves it for the tech lead and says so in its summary.
+#
+# It runs on code already merged, and never on a pull request: don't add that trigger. The agent
+# reads the code as data, and code that isn't reviewed yet shouldn't reach a job that holds secrets.
+#
+# Two secrets, in the repo's Settings → Secrets and variables → Actions:
+#   ANTHROPIC_API_KEY   a Claude API key (or CLAUDE_CODE_OAUTH_TOKEN, from `claude setup-token`).
+#                       Each run spends tokens of it; the job's summary says how much.
+#   ORBIT_ADO_PAT       an Azure DevOps personal access token with one scope: Wiki, Read & write.
+#                       The wiki's history shows its owner as the author of every update, so a
+#                       team account is better than a person's. It expires; the job then fails
+#                       and says so.
+# Until both exist, the job warns and does nothing. After adding them, re-run that job, or wait
+# for the next merge.
+#
+# The code the agent reads goes to Anthropic's API, as in every Claude Code session of this flow.
+name: orbit-map
+
+on:
+  push:
+    # The repo's base branch (`baseBranch` in .claude/orbit.json).
+    branches: [main]
+    # A merge that changes none of the code has nothing to add to the map.
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - ".github/**"
+      - ".claude/**"
+
+permissions:
+  contents: read
+
+# One at a time. A merge that arrives while another is being mapped waits; if several wait, only
+# the newest runs, and it covers the others: each run starts from the commit on the map.
+concurrency:
+  group: orbit-map
+  cancel-in-progress: false
+
+env:
+  # `sonnet` reads the code well at a fraction of the cost; `opus` for a codebase that needs it.
+  MODEL: sonnet
+  MAX_TURNS: "150"
+  CLAUDE_CODE_VERSION: "2.1.346"
+  # The plugin's version: a branch, or a tag such as orbit-v3.9.0 to stay on one version.
+  ORBIT_REF: main
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Secrets
+        id: secrets
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          ORBIT_ADO_PAT: ${{ secrets.ORBIT_ADO_PAT }}
+        run: |
+          missing=""
+          if [ -z "${ANTHROPIC_API_KEY:-}" ] && [ -z "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then
+            missing="ANTHROPIC_API_KEY (or CLAUDE_CODE_OAUTH_TOKEN)"
+          fi
+          if [ -z "${ORBIT_ADO_PAT:-}" ]; then
+            missing="${missing:+$missing and }ORBIT_ADO_PAT"
+          fi
+          if [ -n "$missing" ]; then
+            echo "::warning::orbit-map did nothing: the repo has no secret $missing. The map was not updated."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: The repo, with its history
+        if: steps.secrets.outputs.ready == 'true'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: repo
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: The orbit plugin
+        if: steps.secrets.outputs.ready == 'true'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: Codimersa/orbit
+          ref: ${{ env.ORBIT_REF }}
+          path: orbit
+          persist-credentials: false
+
+      - name: Claude Code and the Azure DevOps connector
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          set -euo pipefail
+          npm install --global --no-fund --no-audit "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"
+          # The connector is fetched now, so the session doesn't start before it is there.
+          package=$(sed -n 's/^export const PACKAGE = "\(.*\)";$/\1/p' "$GITHUB_WORKSPACE/orbit/plugins/orbit/mcp/azure-devops.mjs")
+          if [ -n "$package" ]; then
+            npx -y "$package" --version > /dev/null
+          fi
+
+      - name: Update the map
+        if: steps.secrets.outputs.ready == 'true'
+        working-directory: repo
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          ORBIT_ADO_PAT: ${{ secrets.ORBIT_ADO_PAT }}
+        run: |
+          set -uo pipefail
+          plugin="$GITHUB_WORKSPACE/orbit/plugins/orbit"
+          # Everything the session may use. Nothing here writes to the repo or to Azure Boards.
+          allowed=(
+            Read Grep Glob
+            "Bash(git diff *)" "Bash(git log *)" "Bash(git show *)" "Bash(git rev-parse *)"
+            "Bash(git rev-list *)" "Bash(git merge-base *)" "Bash(git cat-file *)" "Bash(git ls-files *)"
+            mcp__plugin_orbit_azure-devops__wiki
+            mcp__plugin_orbit_azure-devops__wiki_upsert_page
+          )
+          # An empty variable isn't a missing one for the CLI: leave only the one that has a value.
+          [ -n "${ANTHROPIC_API_KEY:-}" ] || unset ANTHROPIC_API_KEY
+          [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ] || unset CLAUDE_CODE_OAUTH_TOKEN
+          # The connector takes the token as base64 of "<anything>:<token>".
+          export ORBIT_ADO_AUTH=pat
+          PERSONAL_ACCESS_TOKEN=$(printf ':%s' "$ORBIT_ADO_PAT" | base64 | tr -d '\n')
+          echo "::add-mask::$PERSONAL_ACCESS_TOKEN"
+          export PERSONAL_ACCESS_TOKEN
+          unset ORBIT_ADO_PAT
+
+          # Only the plugin is loaded: the repo's own .claude/settings.json (its other plugins,
+          # hooks and permissions) is left out, so the job does the same in every repo.
+          claude -p "/orbit:map auto" \
+            --plugin-dir "$plugin" \
+            --setting-sources user \
+            --model "$MODEL" \
+            --max-turns "$MAX_TURNS" \
+            --permission-mode dontAsk \
+            --allowedTools "${allowed[@]}" \
+            --output-format stream-json --verbose > "$RUNNER_TEMP/orbit-map.jsonl"
+
+          # The session's exit code doesn't say what happened to the map; its output does.
+          node "$plugin/scripts/map-auto-report.mjs" "$RUNNER_TEMP/orbit-map.jsonl"

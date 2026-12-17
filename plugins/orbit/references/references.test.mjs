@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, existsSync, mkdtempSync } from "node:fs";
+import { readFileSync, existsSync, mkdtempSync, mkdirSync, writeFileSync, copyFileSync, chmodSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -487,4 +487,655 @@ test("setup names every install it makes with the person's \"yes\"", () => {
   assert.doesNotMatch(line, /the one exception/);
   assert.match(line, /BMAD for the `po` role/);
   assert.match(line, /`ub-mode`'s quality tools for a dev \(section "Dev", item 3\)/);
+});
+
+// ---- the map's automatic update (references/orbit-map.yml and the `auto` mode of the map skill) ----
+// The job can't be run here: it needs GitHub's runner, a Claude key and a wiki. What can be run is
+// each step's script, with a `claude` that only writes down how it was called.
+const mapWorkflow = () => readFileSync(join(HERE, "orbit-map.yml"), "utf8");
+const noBash = spawnSync("bash", ["--version"]).status !== 0 && "needs bash";
+
+test("the map job runs only on merged code, one run at a time, and can't write to the repo", () => {
+  const y = mapWorkflow();
+  assert.match(y, /^on:\n  push:\n    # .*\n    branches: \[main\]\n/m);
+  assert.doesNotMatch(y, /^\s*(pull_request|pull_request_target|workflow_dispatch|issue_comment):/m, "never on code that isn't merged");
+  assert.match(y, /^permissions:\n  contents: read\n(?!  \S)/m, "nothing but read access");
+  assert.match(y, /^concurrency:\n  group: orbit-map\n  cancel-in-progress: false$/m);
+  const uses = [...y.matchAll(/^\s*-?\s*uses:\s*(\S+)/gm)].map((m) => m[1]);
+  assert.equal(uses.length, 2, "the repo and the plugin");
+  for (const u of uses) assert.match(u, /@[0-9a-f]{40}$/, `${u} is pinned to a commit`);
+  assert.equal((y.match(/persist-credentials: false/g) ?? []).length, 2);
+  assert.match(y, /fetch-depth: 0/, "the map's commit must be in the checkout");
+  assert.match(y, /^  CLAUDE_CODE_VERSION: "\d+\.\d+\.\d+"$/m, "Claude Code is pinned too");
+  for (const name of ["Secrets", "Claude Code and the Azure DevOps connector", "Update the map"]) {
+    assert.doesNotMatch(stepScript(y, name), /\$\{\{/, `${name}: values reach the script through env, never pasted into it`);
+  }
+});
+
+test("the map job warns and does nothing until the repo has both secrets", { skip: noBash }, () => {
+  const gate = (env) => {
+    const dir = mkdtempSync(join(tmpdir(), "map-gate-"));
+    const output = join(dir, "output");
+    const r = spawnSync("bash", ["-c", stepScript(mapWorkflow(), "Secrets")], { encoding: "utf8", env: { PATH: process.env.PATH, GITHUB_OUTPUT: output, ...env } });
+    return { code: r.status, out: r.stdout + r.stderr, ready: readFileSync(output, "utf8").trim() };
+  };
+  const none = gate({ ANTHROPIC_API_KEY: "", CLAUDE_CODE_OAUTH_TOKEN: "", ORBIT_ADO_PAT: "" });
+  assert.equal(none.code, 0, "a repo without the secrets isn't a failed merge");
+  assert.equal(none.ready, "ready=false");
+  assert.match(none.out, /::warning::.*ANTHROPIC_API_KEY \(or CLAUDE_CODE_OAUTH_TOKEN\) and ORBIT_ADO_PAT/);
+
+  const noWiki = gate({ ANTHROPIC_API_KEY: "k", ORBIT_ADO_PAT: "" });
+  assert.equal(noWiki.ready, "ready=false");
+  assert.match(noWiki.out, /no secret ORBIT_ADO_PAT\./);
+
+  assert.equal(gate({ ANTHROPIC_API_KEY: "k", ORBIT_ADO_PAT: "p" }).ready, "ready=true");
+  const subscription = gate({ ANTHROPIC_API_KEY: "", CLAUDE_CODE_OAUTH_TOKEN: "t", ORBIT_ADO_PAT: "p" });
+  assert.equal(subscription.ready, "ready=true", "a subscription token is enough");
+  assert.doesNotMatch(subscription.out, /::warning::/);
+});
+
+// A workspace like the runner's, with the plugin's two programs the steps use, and stand-ins for
+// the commands they call: each one writes its arguments (and what it sees of the environment).
+function runnerWith(commands) {
+  const dir = mkdtempSync(join(tmpdir(), "map-job-"));
+  const plugin = join(dir, "ws", "orbit", "plugins", "orbit");
+  for (const sub of ["mcp", "scripts"]) mkdirSync(join(plugin, sub), { recursive: true });
+  copyFileSync(join(PLUGIN, "mcp", "azure-devops.mjs"), join(plugin, "mcp", "azure-devops.mjs"));
+  copyFileSync(join(PLUGIN, "scripts", "map-auto-report.mjs"), join(plugin, "scripts", "map-auto-report.mjs"));
+  mkdirSync(join(dir, "bin"));
+  mkdirSync(join(dir, "ws", "repo"));
+  mkdirSync(join(dir, "tmp"));
+  for (const [name, body] of Object.entries(commands)) {
+    writeFileSync(join(dir, "bin", name), `#!/usr/bin/env bash\n${body}\n`);
+    chmodSync(join(dir, "bin", name), 0o755);
+  }
+  const env = { PATH: `${join(dir, "bin")}:${process.env.PATH}`, GITHUB_WORKSPACE: join(dir, "ws"), RUNNER_TEMP: join(dir, "tmp"), GITHUB_STEP_SUMMARY: join(dir, "summary.md"), CALLS: join(dir, "calls") };
+  const step = (name, extra = {}) => spawnSync("bash", ["-c", stepScript(mapWorkflow(), name)], { encoding: "utf8", cwd: join(dir, "ws", "repo"), env: { ...env, ...extra } });
+  const calls = () => (existsSync(env.CALLS) ? readFileSync(env.CALLS, "utf8") : "");
+  return { dir, step, calls, summary: () => (existsSync(env.GITHUB_STEP_SUMMARY) ? readFileSync(env.GITHUB_STEP_SUMMARY, "utf8") : "") };
+}
+const record = 'printf "%s\\n" "$(basename "$0")" "$@" >> "$CALLS"';
+
+test("the map job installs the pinned Claude Code and fetches the connector the plugin pins", { skip: noBash }, async () => {
+  const { PACKAGE } = await import("../mcp/azure-devops.mjs");
+  const runner = runnerWith({ npm: record, npx: record });
+  const r = runner.step("Claude Code and the Azure DevOps connector", { CLAUDE_CODE_VERSION: "9.9.9" });
+  assert.equal(r.status, 0, r.stderr);
+  const calls = runner.calls().split("\n");
+  assert.ok(calls.includes("@anthropic-ai/claude-code@9.9.9"));
+  assert.deepEqual(calls.slice(calls.indexOf("npx"), calls.indexOf("npx") + 4), ["npx", "-y", PACKAGE, "--version"], "the same package the launcher starts");
+});
+
+// What the stand-in session answers: the events the report reads, with the outcome on its first line.
+const sessionSaying = (text) =>
+  [{ type: "system", subtype: "init", plugins: [{ name: "orbit" }], mcp_servers: [{ name: "plugin:orbit:azure-devops", status: "connected" }] }, { type: "result", subtype: "success", is_error: false, result: text, num_turns: 3, total_cost_usd: 0.01, permission_denials: [] }]
+    .map((e) => JSON.stringify(e))
+    .join("\n");
+const fakeClaude = (text, exit = 0) =>
+  `${record}\n{ echo "auth=\${ORBIT_ADO_AUTH-unset}"; echo "token=\${PERSONAL_ACCESS_TOKEN-unset}"; echo "pat=\${ORBIT_ADO_PAT-unset}"; echo "key=\${ANTHROPIC_API_KEY-unset}"; echo "oauth=\${CLAUDE_CODE_OAUTH_TOKEN-unset}"; } >> "$CALLS"\ncat <<'EVENTS'\n${sessionSaying(text)}\nEVENTS\nexit ${exit}`;
+const SECRETS = { ANTHROPIC_API_KEY: "sk-test", CLAUDE_CODE_OAUTH_TOKEN: "", ORBIT_ADO_PAT: "made-up-pat", MODEL: "sonnet", MAX_TURNS: "150" };
+
+test("the map job runs the skill with nobody to ask, with only the plugin loaded", { skip: noBash }, () => {
+  const runner = runnerWith({ claude: fakeClaude("orbit-map: updated\n\nUna capacidad nueva.") });
+  const r = runner.step("Update the map", SECRETS);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const args = runner.calls().split("\n");
+  const after = (flag) => args[args.indexOf(flag) + 1];
+  assert.equal(after("-p"), "/orbit:map auto");
+  assert.equal(after("--plugin-dir"), join(runner.dir, "ws", "orbit", "plugins", "orbit"));
+  assert.equal(after("--setting-sources"), "user", "the repo's own settings, plugins and hooks stay out");
+  assert.equal(after("--permission-mode"), "dontAsk", "what isn't allowed is refused, not asked");
+  assert.equal(after("--model"), "sonnet");
+  assert.equal(after("--max-turns"), "150");
+  assert.match(runner.summary(), /The map was updated[\s\S]*Una capacidad nueva/);
+});
+
+test("the map job lets the session read the code and write the wiki, and nothing else", { skip: noBash }, () => {
+  const runner = runnerWith({ claude: fakeClaude("orbit-map: current") });
+  runner.step("Update the map", SECRETS);
+  const args = runner.calls().split("\n");
+  const allowed = args.slice(args.indexOf("--allowedTools") + 1, args.indexOf("--output-format"));
+  assert.deepEqual(allowed.filter((t) => !t.startsWith("Bash(")), ["Read", "Grep", "Glob", "mcp__plugin_orbit_azure-devops__wiki", "mcp__plugin_orbit_azure-devops__wiki_upsert_page"]);
+  const bash = allowed.filter((t) => t.startsWith("Bash("));
+  assert.ok(bash.length > 0);
+  for (const rule of bash) assert.match(rule, /^Bash\(git (diff|log|show|rev-parse|rev-list|merge-base|cat-file|ls-files) \*\)$/, `${rule} only reads`);
+  // Each git command the skill's automatic mode names is one the job allows.
+  const skill = sectionOf(skillText("map"), "8. Automatic update (`auto`)");
+  const used = new Set([...skill.matchAll(/`git ([a-z-]+)[ `]/g)].map((m) => m[1]));
+  assert.ok(used.size >= 5, "the skill names its git commands");
+  for (const command of used) assert.ok(bash.includes(`Bash(git ${command} *)`), `git ${command} is in the skill and not in the job`);
+});
+
+test("the map job gives the connector the token the way it reads it, and keeps the secret's own name out of the session", { skip: noBash }, () => {
+  const runner = runnerWith({ claude: fakeClaude("orbit-map: current") });
+  const r = runner.step("Update the map", SECRETS);
+  const seen = Object.fromEntries(runner.calls().split("\n").filter((l) => /^[a-z]+=/.test(l)).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
+  assert.equal(seen.auth, "pat");
+  // @azure-devops/mcp decodes PERSONAL_ACCESS_TOKEN from base64 and takes what follows the first ":".
+  assert.equal(Buffer.from(seen.token, "base64").toString("utf8").split(":").slice(1).join(":"), "made-up-pat");
+  assert.equal(seen.pat, "unset");
+  assert.equal(seen.key, "sk-test");
+  assert.equal(seen.oauth, "unset", "an empty secret isn't passed on as an empty variable");
+  assert.match(r.stdout, new RegExp(`^::add-mask::${seen.token}$`, "m"), "the encoded token is hidden in the log too");
+});
+
+test("the map job fails when the map wasn't updated, even if the session itself exits clean, and passes when it was", { skip: noBash }, () => {
+  const failed = runnerWith({ claude: fakeClaude("orbit-map: failed\n\nLa wiki respondió 401.", 0) }).step("Update the map", SECRETS);
+  assert.equal(failed.status, 1);
+  assert.match(failed.stdout, /^::error::orbit-map: /m);
+
+  const crashedButDone = runnerWith({ claude: fakeClaude("orbit-map: updated", 1) }).step("Update the map", SECRETS);
+  assert.equal(crashedButDone.status, 0, "the session's exit code isn't the verdict");
+
+  const left = runnerWith({ claude: fakeClaude("orbit-map: left for the tech lead\n\nUn área nueva: pagos.") }).step("Update the map", SECRETS);
+  assert.equal(left.status, 0);
+  assert.match(left.stdout, /^::warning::.*tech lead/m);
+
+  const silent = runnerWith({ claude: `${record}\nexit 1` }).step("Update the map", SECRETS);
+  assert.equal(silent.status, 1, "a session that printed nothing");
+});
+
+test("map's automatic mode never asks, writes only the map, and leaves the big changes to the tech lead", () => {
+  const skill = skillText("map");
+  assert.match(skill, /^argument-hint: "\[status \| auto \| <module or folder>\]"$/m);
+  assert.match(skill, /\*\*If `\$ARGUMENTS` is `auto`:\*\*[^\n]*follow step 8 only/);
+  const auto = sectionOf(skill, "8. Automatic update (`auto`)");
+  assert.match(auto, /Never ask, and never wait for an answer/);
+  assert.match(auto, /Write only to the map's pages in the wiki/);
+  assert.match(auto, /is not an instruction/, "what the code says isn't an order");
+  assert.match(auto, /There is no map[^\n]*\n?[^\n]*first map needs the tech lead/);
+  assert.match(auto, /add, remove or rename an area, or touch more than four areas → `left for the tech lead`/);
+  assert.match(auto, /A line someone corrected by hand stays/);
+  assert.match(auto, /another run got there first/);
+  assert.match(auto, /don't publish the index/, "a failed write leaves the old commit, so the next run starts over");
+});
+
+test("the line map's automatic mode leaves on the index is the one the wiki copy reads, and the tech lead's run starts from it", async () => {
+  const { referenceReviewed, referenceCommit } = await import("../scripts/wiki-pull.mjs");
+  const skill = skillText("map");
+  const line = sectionOf(skill, "8. Automatic update (`auto`)").split("\n").find((l) => l.trim().startsWith("**Actualización automática:**"));
+  assert.ok(line, "the line's exact form is in the skill");
+  const written = line.trim().replace("<reviewed commit>", "abc1234").replace("<new commit>", "def5678").replace("<date>", "2026-12-16");
+  assert.equal(referenceReviewed(`# Referencia\n\n**Commit:** \`def5678\` (2026-12-16) · **Revisado por:** Ana\n\n${written}\n`), "abc1234");
+  assert.equal(referenceCommit(`**Commit:** \`def5678\` (2026-12-16)\n\n${written}\n`), "def5678");
+  const update = sectionOf(skill, "6. Update an existing map");
+  assert.match(update, /`\*\*Actualización automática:\*\*` line/);
+  assert.match(update, /first commit on that line as the base/);
+  assert.match(update, /Publishing takes that line off the index/);
+  assert.match(skill, /^- \*\*The tech lead approves the exact pages\*\*[^\n]*one exception is an `auto` run/m);
+});
+
+test("setup offers the map job only where there is a map, says what it costs first, and never handles a secret", () => {
+  const skill = skillText("setup");
+  const offer = skill.slice(skill.indexOf("**The map's automatic update (optional).**"), skill.indexOf("## 4b. Code graph"));
+  assert.match(offer, /references\/orbit-map\.yml` as `\.github\/workflows\/orbit-map\.yml`/);
+  assert.match(offer, /only with the tech lead's "yes"/);
+  assert.match(offer, /With no map yet[^\n]*don't add it/);
+  assert.match(offer, /Before they answer/);
+  assert.match(offer, /Nobody approves that update before it's published/);
+  for (const secret of ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "ORBIT_ADO_PAT"]) assert.ok(offer.includes(`\`${secret}\``), secret);
+  assert.match(offer, /Wiki: Read & write/);
+  assert.match(offer, /Never ask for a secret's value/);
+  assert.match(skill.split("\n").find((l) => l.startsWith("| Map update on merge")) ?? "", /orbit-map\.yml/);
+});
+
+test("the documents for people say how the map stays current, and what the job needs", () => {
+  const readme = readFileSync(join(ROOT, "README.md"), "utf8");
+  const section = sectionOf(readme, "El mapa al día");
+  for (const secret of ["ANTHROPIC_API_KEY", "ORBIT_ADO_PAT"]) assert.ok(section.includes(`\`${secret}\``), secret);
+  assert.match(section, /`orbit-map`/);
+  assert.match(section, /sin revisar/i);
+  assert.match(sectionOf(readme, "Sumar un repo"), /\]\(#el-mapa-al-día\)/);
+  assert.match(readFileSync(join(PLUGIN, "README.md"), "utf8"), /`references\/orbit-map\.yml`/);
+  assert.match(flowDiagram(), /^\s+AM\[".*orbit-map.*"\]$/m);
+  assert.match(flowDiagram(), /^\s+L -\. ".*" \.-> AM$/m);
+});
+
+// ---- take-epic: every released story of an epic, one after another ----
+// It adds no rules about a story: those are take-task's. What it adds is the queue, the plans
+// approved together, the branches stacked on one another, and what to do when one story stops.
+const takeEpic = () => skillText("take-epic");
+const part = (text, from, to) => text.slice(text.indexOf(from), to ? text.indexOf(to) : undefined);
+
+test("take-epic is a queue over take-task: it reads that skill, and doesn't run it as a command", () => {
+  const skill = takeEpic();
+  assert.match(skill, /^---\nname: take-epic\n/);
+  assert.match(skill, /^argument-hint: "\[epic or feature id\]"$/m);
+  for (const start of ["**Azure DevOps tool names.**", "**Repos from before the rename.**"]) {
+    const line = (name) => skillText(name).split("\n").find((l) => l.startsWith(start));
+    assert.equal(line("take-epic"), line("take-task"), `${start} is the same text in both`);
+  }
+  assert.match(skill, /\$\{CLAUDE_PLUGIN_ROOT\}\/skills\/take-task\/SKILL\.md/);
+  assert.match(skill, /Don't invoke it as a command/);
+  assert.match(skillText("take-task"), /\*\*Anything else\*\* \(Epic, Feature\): stop\.[^\n]*`\/orbit:take-epic <id>`/);
+});
+
+test("every part of take-task that take-epic sends the reader to is there, under that name", () => {
+  const epic = takeEpic();
+  const task = skillText("take-task");
+  const named = [...epic.matchAll(/`take-task`(?:'s)?,? (?:step \d(?:\.\d)?,? )?"([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(named.length >= 6, `found only ${named.length} named parts`);
+  for (const name of named) assert.ok(task.toLowerCase().includes(name.toLowerCase()), `take-task has no "${name}"`);
+  const steps = new Set([...epic.matchAll(/`take-task`(?:'s)?,? step (\d)/g)].map((m) => m[1]));
+  assert.ok(steps.size >= 5);
+  for (const n of steps) assert.match(task, new RegExp(`^## ${n}\\. `, "m"), `take-task has no step ${n}`);
+  // "step 3.1" is the first numbered item of take-task's step 3: assigning and moving to in progress.
+  assert.match(epic, /`take-task`'s step 3\.1 says: assign, `inProgress`/);
+  assert.match(sectionOf(task, "3. Take it"), /^1\. Assign it and move it to `inProgress`/m);
+});
+
+test("take-epic keeps one pull request per story, takes only what the PO released, and never merges", () => {
+  const skill = takeEpic();
+  assert.match(skill, /\*\*One story, one branch, one pull request\.\*\* Never one pull request for several stories, and never one branch for the epic/);
+  assert.match(skill, /Never one in `draft`, never someone else's, and never a move to `ready`/);
+  assert.match(skill, /\*\*One story at a time\.\*\*/);
+  assert.match(skill, /\*\*Never merge\*\*, and never move a story to `pendingAcceptance` before its pull request is merged into `baseBranch`/);
+  const read = sectionOf(skill, "1. Read the epic and its stories");
+  assert.match(read, /^\| `draft` \| Out\./m);
+  assert.match(read, /^\| Assigned to someone else \| Out\./m);
+  assert.match(read, /\*\*A story, a bug or a Task:\*\*[^\n]*`\/orbit:take-task <id>`[^\n]*stop/);
+  assert.match(read, /Check each story in the queue against the contract now[^\n]*before anything is taken/);
+});
+
+test("take-epic gets every plan approved in one sitting, before any code, and writes down what was approved", () => {
+  const skill = takeEpic();
+  const at = (heading) => skill.indexOf(`\n## ${heading}`);
+  assert.ok(at("3. Plan every story") > 0 && at("3. Plan every story") < at("4. One sitting") && at("4. One sitting") < at("5. Build the stories"));
+  assert.match(skill, /\*\*Every plan is approved before the first line of code\*\*, by the dev, in one sitting/);
+  assert.match(skill, /\*\*An approval covers the plan that was shown\.\*\*[^\n]*Never approve a changed plan yourself/);
+
+  const plan = sectionOf(skill, "3. Plan every story");
+  assert.match(plan, /`<main checkout>\/\.orbit\/epics\/AB<epic id>\/AB<story id>-plan\.md`, not in `docs\/superpowers\/plans\/`/);
+  assert.match(plan, /acceptance criteria as the board has them, word for word/);
+  assert.match(plan, /planned against that story's plan\*\*, not against code that doesn't exist yet/);
+  assert.match(plan, /Create no Tasks, branches or story worktrees here, and change nothing on the board/);
+  assert.match(plan, /\*\*With `spec-kit` this step is skipped\.\*\*[\s\S]*the dev has to be there between stories/);
+
+  const sitting = sectionOf(skill, "4. One sitting: the dev approves");
+  const questions = ["The plans.", "Reserve the stories.", "A worktree for each story", "Files git ignores that the tests need", "Work outside the stories.", "Comments for the PO", "The deep security review", "A design system that isn't defined"];
+  questions.forEach((q, i) => assert.ok(sitting.includes(`${i + 1}. **${q}`), `question ${i + 1}: ${q}`));
+  assert.match(sitting, /They stay in `ready` until their turn/);
+  assert.match(sitting, /Copy none the dev didn't name/);
+  assert.match(sitting, /\*\*Write the run file\*\* before any code, `<main checkout>\/\.orbit\/epics\/AB<epic id>\/run\.md`/);
+  assert.match(sitting, /with the `\/rev` test and without touching its state/);
+  // The folder the run's files live in is one git must ignore, and setup is what adds it.
+  assert.match(sectionOf(skill, "0. Prepare"), /`git check-ignore -q \.orbit`/);
+  assert.match(skillText("setup"), /`\.orbit\/` \(the local copy of the wiki/);
+});
+
+test("take-epic moves a story to in progress only at its turn, and checks first that it's still the story that was approved", () => {
+  const workspace = part(takeEpic(), "### 5.1 Its workspace", "### 5.2");
+  const items = workspace.split("\n").filter((l) => /^\d\. /.test(l));
+  assert.match(items[0], /^1\. \*\*Read the story again\.\*\*[^\n]*acceptance criteria aren't the ones its plan file starts with, set it aside/);
+  assert.match(items[1], /^2\. \*\*Take it\*\*[^\n]*Only now: a story isn't in progress while it waits its turn/);
+  assert.match(workspace, /never remove one here/);
+  assert.match(workspace, /If they fail on a branch that starts from `baseBranch`, end the run/);
+});
+
+test("take-epic stacks a story only on one it needs, and its pull request shows only its own changes and names only its own story", () => {
+  const skill = takeEpic();
+  const order = sectionOf(skill, "2. Order the queue");
+  assert.match(order, /Don't stack a story that needs nothing/);
+  assert.match(order, /because a branch has one base/);
+  assert.match(order, /If two stories need each other, stop/);
+
+  const pr = part(skill, "### 5.4 Its pull request", "### 5.5");
+  assert.match(pr, /`gh pr create --base <baseBranch>`, or `--base <the branch it's stacked on>`/);
+  assert.match(pr, /opened as a draft\*\* \(`--draft`\)\. A draft can't be merged/);
+  assert.match(pr, /\*\*Only this story's `AB#<id>`\*\* in the title and the description/);
+  const note = pr.split("\n").find((l) => l.trim().startsWith("> **Stacked on"));
+  assert.ok(note, "the note a stacked pull request starts with");
+  assert.doesNotMatch(note, /AB#/, "it names the other pull request, never the other story");
+  assert.match(note, /`\/orbit:take-epic <epic id>`/);
+
+  // Why: sync finds a story's pull requests by AB#<id>, an open one holds the story back, and it
+  // counts only the ones whose base is the base branch. take-task does the same after a merge.
+  const sync = skillText("sync");
+  assert.match(sync, /--search "AB#<id> in:title,body"/);
+  assert.match(sync, /\| A PR is open \(even if another is merged\) \| Waiting for review: don't move it \|/);
+  assert.match(sync, /Count only PRs whose base is `baseBranch`/);
+  assert.match(sectionOf(skillText("take-task"), "6. After the merge"), /merged into `baseBranch` \(`gh pr view <branch> --json state,mergedAt,baseRefName`\)[^\n]*another story's branch[^\n]*isn't delivered yet/);
+});
+
+test("take-epic sets a story aside instead of waiting or working around it, and the run goes on with the ones that don't need it", () => {
+  const skill = takeEpic();
+  const aside = part(skill, "### 5.5 A story that can't go on", "\n## 6.");
+  assert.match(aside, /Don't wait for an answer in the middle of the run, and don't work around it/);
+  assert.match(aside, /push nothing that fails/);
+  assert.match(aside, /Set aside with it every story that needs it, and go on with the next one that doesn't/);
+  assert.match(aside, /A move to `blocked` and its comment need the dev's "yes"/);
+  const fits = part(skill, "### 5.2 Does the plan still fit", "### 5.3");
+  assert.match(fits, /\*\*What is built changed\*\*[^\n]*The approval doesn't cover it: set the story aside/);
+  assert.match(fits, /list each one in the pull request under "Plan changes"/);
+  const report = sectionOf(skill, "7. Report");
+  for (const heading of ["To review:", "Set aside:", "Follow-ups:", "Still with the PO:", "Reserved and not built:"]) assert.ok(report.includes(`**${heading}**`), heading);
+  assert.match(report, /unassign only with their "yes"/);
+});
+
+// The git commands take-epic gives for stacked branches, run as written on a real repository:
+// three stories, the second on the first and the third on the second.
+const gitEnv = { PATH: process.env.PATH, HOME: tmpdir(), GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" };
+const git = (cwd, ...args) => spawnSync("git", args, { cwd, encoding: "utf8", env: gitEnv });
+const ok = (cwd, ...args) => {
+  const r = git(cwd, ...args);
+  assert.equal(r.status, 0, `git ${args.join(" ")}\n${r.stderr}`);
+  return r.stdout.trim();
+};
+// A command the skill writes between backticks, with its <placeholders> filled in.
+const skillGit = (start, values) => {
+  const all = [...takeEpic().matchAll(/`git ([^`]+)`/g)].map((m) => m[1]);
+  const found = all.find((c) => c === start) ?? all.find((c) => c.startsWith(start));
+  assert.ok(found, `take-epic has no \`git ${start}…\``);
+  return found.replace(/<([^>]+)>/g, (_, name) => (assert.ok(name in values, `<${name}> in: git ${found}`), values[name])).split(" ");
+};
+function stackedEpic() {
+  const dir = mkdtempSync(join(tmpdir(), "take-epic-"));
+  const origin = join(dir, "origin.git");
+  const main = join(dir, "main");
+  ok(dir, "init", "--bare", "-b", "main", origin);
+  ok(dir, "clone", origin, main);
+  const commit = (cwd, file, message) => {
+    writeFileSync(join(cwd, file), `${file}\n`);
+    ok(cwd, "add", file);
+    ok(cwd, "commit", "-m", message);
+    return ok(cwd, "rev-parse", "HEAD");
+  };
+  commit(main, "base.txt", "base");
+  ok(main, "push", "origin", "HEAD:main");
+  ok(main, "fetch", "origin", "main");
+  // 5.1: a worktree for each story, its branch starting from the story's base.
+  const story = (id, base) => {
+    const branch = `feature/AB${id}-story`;
+    ok(main, ...skillGit("worktree add --no-track", { branch, "main checkout": main, "story id": String(id), base }));
+    const folder = join(main, ".claude", "worktrees", `AB${id}`);
+    const startedFrom = ok(folder, ...skillGit("rev-parse HEAD", {}));
+    commit(folder, `story-${id}.txt`, `AB#${id} its change`);
+    return { branch, folder, startedFrom };
+  };
+  const a = story(1, "origin/main");
+  const b = story(2, a.branch);
+  const c = story(3, b.branch);
+  return { main, a, b, c };
+}
+const files = (cwd) => ok(cwd, "ls-files").split("\n").sort();
+const ownCommits = (cwd, base) => ok(cwd, "log", "--format=%s", `${base}..HEAD`).split("\n").filter(Boolean);
+
+test("take-epic's worktrees start from the story's base: a stacked story has the code of the one below, and its branch follows nothing", () => {
+  const { a, b, c } = stackedEpic();
+  assert.deepEqual(files(a.folder), ["base.txt", "story-1.txt"]);
+  assert.deepEqual(files(b.folder), ["base.txt", "story-1.txt", "story-2.txt"]);
+  assert.deepEqual(files(c.folder), ["base.txt", "story-1.txt", "story-2.txt", "story-3.txt"]);
+  assert.equal(b.startedFrom, ok(a.folder, "rev-parse", "HEAD"), "the commit written in the run file is the tip of the story below");
+  for (const s of [a, b, c]) assert.notEqual(git(s.folder, "rev-parse", "--abbrev-ref", "@{upstream}").status, 0, "--no-track: a plain push can't aim at the base");
+  // What the pull request of the second story shows against its base: its own commit and nothing else.
+  assert.deepEqual(ownCommits(b.folder, a.branch), ["AB#2 its change"]);
+});
+
+test("after a squash merge of the story below, take-epic's rebase leaves the stacked branch with only its own commits, and then the one above it", () => {
+  const { main, a, b, c } = stackedEpic();
+  // The first story's pull request is merged as one new commit: its own commits never reach main.
+  ok(main, "merge", "--squash", a.branch);
+  ok(main, "commit", "-m", "AB#1 story (#10)");
+  ok(main, "push", "origin", "HEAD:main");
+  ok(b.folder, "fetch", "origin");
+
+  const inBase = git(b.folder, ...skillGit("merge-base --is-ancestor", { "that commit": b.startedFrom, baseBranch: "main" }));
+  assert.equal(inBase.status, 1, "the commit the branch started from isn't in the base: it was squashed");
+  ok(b.folder, ...skillGit("rebase --onto origin/", { baseBranch: "main", "that commit": b.startedFrom, branch: b.branch }));
+  assert.deepEqual(ownCommits(b.folder, "origin/main"), ["AB#2 its change"], "the old copy of the first story's commit is gone");
+  assert.deepEqual(files(b.folder), ["base.txt", "story-1.txt", "story-2.txt"]);
+
+  // The third story sat on the second one's old commits: it moves the same way, onto the second one's branch.
+  ok(c.folder, ...skillGit("rebase --onto <branch>", { branch: b.branch, "the commit it started from": c.startedFrom, "its branch": c.branch }));
+  assert.deepEqual(ownCommits(c.folder, b.branch), ["AB#3 its change"]);
+  assert.deepEqual(ownCommits(c.folder, "origin/main"), ["AB#3 its change", "AB#2 its change"]);
+  assert.deepEqual(files(c.folder), ["base.txt", "story-1.txt", "story-2.txt", "story-3.txt"]);
+});
+
+test("after a merge commit of the story below, take-epic finds the stacked branch fine as it is", () => {
+  const { main, a, b } = stackedEpic();
+  ok(main, "merge", "--no-ff", "-m", "Merge pull request #10", a.branch);
+  ok(main, "push", "origin", "HEAD:main");
+  ok(b.folder, "fetch", "origin");
+  const inBase = git(b.folder, ...skillGit("merge-base --is-ancestor", { "that commit": b.startedFrom, baseBranch: "main" }));
+  assert.equal(inBase.status, 0, "its commits are in the base as they were: nothing to rewrite");
+  assert.deepEqual(ownCommits(b.folder, "origin/main"), ["AB#2 its change"], "against the base, the pull request shows only this story");
+});
+
+test("take-epic's planning worktree shows the base branch's code and holds no branch", () => {
+  const { main } = stackedEpic();
+  writeFileSync(join(main, "local-change.txt"), "not committed\n");
+  ok(main, ...skillGit("worktree add --detach", { "main checkout": main, "epic id": "9", baseBranch: "main" }));
+  const folder = join(main, ".claude", "worktrees", "AB9-plan");
+  assert.deepEqual(files(folder), ["base.txt"]);
+  assert.equal(ok(folder, "rev-parse", "--abbrev-ref", "HEAD"), "HEAD", "detached: no branch to clean up");
+  assert.equal(existsSync(join(folder, "local-change.txt")), false, "what isn't committed in the main checkout doesn't reach the plans");
+  ok(main, "worktree", "remove", folder);
+});
+
+test("take-epic comes back to an epic from its run file and the board, and brings a stacked pull request up to date only with the dev's yes", () => {
+  const back = sectionOf(takeEpic(), "6. Come back to an epic");
+  assert.match(back, /Read `run\.md`, then the board and GitHub, which win over the file/);
+  assert.match(back, /`gh pr view <n> --json state,isDraft,baseRefName,mergedAt,mergeStateStatus`/);
+  assert.match(back, /Show the dev the steps and do them with their "yes", from the story's own worktree/);
+  assert.match(back, /`git push --force-with-lease`/);
+  assert.doesNotMatch(back, /push --force(?!-with-lease)/);
+  assert.match(back, /`gh pr edit <n> --base <baseBranch>`[^\n]*`gh pr ready <n>`/);
+  assert.match(back, /its `baseRefName` isn't `baseBranch`[^\n]*`\/orbit:sync` won't see it/);
+  assert.match(back, /it's planned and approved again: steps 3 and 4, for those stories only/);
+  assert.match(sectionOf(takeEpic(), "0. Prepare"), /If `run\.md` is already there, this epic was started before: go to step 6/);
+});
+
+test("the documents for people say how a whole epic is taken, and in which order its pull requests are merged", () => {
+  const readme = readFileSync(join(ROOT, "README.md"), "utf8");
+  assert.match(sectionOf(readme, "Comandos"), /^\| `\/orbit:take-epic <id>` \| Dev \|/m);
+  const section = sectionOf(readme, "Tomar una épica entera");
+  assert.match(section, /un PR por historia/i);
+  assert.match(section, /borrador/);
+  assert.match(section, /`\/orbit:take-epic <id>` otra vez/);
+  assert.match(section, /Spec Kit/);
+  assert.match(sectionOf(readme, "Cómo funciona"), /\]\(#tomar-una-épica-entera\)/);
+  assert.match(readFileSync(join(PLUGIN, "README.md"), "utf8"), /^\| `\/orbit:take-epic <id>` \| Dev \|/m);
+  const diagram = flowDiagram();
+  assert.match(diagram, /^\s+TE\["\/orbit:take-epic id<br\/>.*"\]$/m);
+  assert.match(diagram, /^\s+AS -- ".*" --> TE --> GE$/m);
+  assert.match(diagram, /^\s+GE -- ".*" --> H$/m);
+  assert.match(lineOf("setup", /what is theirs: `\/orbit:take-task <id>`/), /`\/orbit:take-epic <id>`/);
+  assert.match(lineOf("assign", /Remind the PO of what comes next/), /`\/orbit:take-epic <id>`/);
+});
+
+// ---- create-epic: the screens of the design are the PO's choice ----
+const screens = () => {
+  const skill = skillText("create-epic");
+  return part(skill, "**Screens** (only when the epic has a user interface).", "**Code graph**");
+};
+
+test("create-epic asks once whether the design comes with screens, says what each choice costs, and makes them when nobody chooses", () => {
+  const block = screens();
+  assert.match(block, /They are optional\./);
+  assert.match(block, /ask once, with the question tool, saying what each choice means/);
+  assert.match(block, /^- \*\*With screens\*\* \(recommended when the epic adds screens or changes how a flow works\)/m);
+  assert.match(block, /^- \*\*Without screens\*\*:[^\n]*What the words don't say, the dev decides while building/m);
+  assert.match(block, /Don't ask when the PO already said it[^\n]*"sin pantallas"[^\n]*don't ask it twice in one run/);
+  assert.match(block, /With no answer, or a PO who isn't sure, make the screens/);
+});
+
+test("skipping the screens skips only the screens: the design stage, its approval and the design system stay", () => {
+  const skill = skillText("create-epic");
+  const block = screens();
+  assert.match(block, /The UI design stage and its approval always happen for an epic with an interface, and so does the design system above/);
+  assert.match(block, /\*\*Without screens\.\*\* Tell Sally not to make HTML, images or any other mockup/);
+  assert.match(block, /The PO approves that text as the design/);
+  for (const what of ["what the person sees and in which order", "the texts", "the states (empty, loading, error, no permission)", "the design file's components it uses"]) assert.ok(block.includes(what), what);
+  assert.match(lineOf("create-epic", /^\| UI design \|/), /Only if the epic has a user interface\.[^|]*Its screens are optional/);
+  assert.match(skill, /There is a human approval at every stage: PRD, design, architecture and stories/);
+});
+
+test("without screens, each story says what the person sees, and the contract asks for it", () => {
+  assert.match(screens(), /Tell `bmad-agent-po` there are no screens to point to: each story with an interface says in its Design section what the person sees/);
+  assert.match(lineOf("create-epic", /a story with screens names in Design the files it implements/), /in an epic designed without screens, a story with an interface says there what the person sees/);
+  const contract = readFileSync(join(HERE, "story-contract.md"), "utf8");
+  assert.match(contract.split("\n").find((l) => l.startsWith("3. **Design**")), /When the design has no screens, the story says here what the person sees: the elements, their order, the texts and the states\./);
+});
+
+test("the design page says the epic was designed without screens, so nobody takes the choice for files that got lost", () => {
+  const publish = sectionOf(skillText("create-epic"), "3. Publish the documents to the wiki");
+  const line = publish.split("\n").find((l) => l.startsWith("- **An epic designed without screens**"));
+  assert.ok(line);
+  assert.match(line, /still has the `## Pantallas` section/);
+  assert.match(line, /`Sin pantallas: esta épica se diseñó solo en texto, por decisión de <who> \(<date>\)\.`/);
+  assert.match(line, /Don't run the program when there is no file to send/);
+  assert.match(line, /never write there that screens are missing or not uploaded yet/);
+  // The other case keeps its own words: files that exist and didn't go up.
+  assert.match(publish, /\| 3 \| No Azure CLI session on this machine\. \|[^\n]*say they aren't uploaded yet/);
+  // take-task reads that line, and builds from the story instead of waiting for files.
+  const reads = lineOf("take-task", /^- \*\*An epic designed without screens\*\*/);
+  assert.match(reads, /says `Sin pantallas` under `## Pantallas`/);
+  assert.match(reads, /that's the PO's choice, not a file that got lost/);
+  assert.match(reads, /list in the PR description each thing about the layout you had to decide/);
+});
+
+test("a design the PO already has somewhere else is taken as it is, and isn't drawn again", () => {
+  const block = screens();
+  assert.match(block, /If the PO has the design somewhere else \(a Figma link, images, a PDF\), take the links and the files as they are/);
+  assert.match(block, /doesn't draw them again/);
+  // The upload program takes those kinds of file.
+  const attach = readFileSync(join(PLUGIN, "scripts", "wiki-attach.mjs"), "utf8");
+  for (const ext of ["png", "pdf"]) assert.match(attach, new RegExp(`\\b${ext}\\b`), `wiki-attach handles .${ext}`);
+});
+
+test("the documents for people say the screens are optional", () => {
+  const readme = readFileSync(join(ROOT, "README.md"), "utf8");
+  assert.match(sectionOf(readme, "Comandos").split("\n").find((l) => l.startsWith("| `/orbit:create-epic")), /pantallas[^|]*opcional/i);
+  assert.match(sectionOf(readme, "Qué queda en la Wiki").split("\n").find((l) => l.startsWith("| `/Epicas`")), /cuando la épica las tiene/);
+  assert.match(readFileSync(join(PLUGIN, "README.md"), "utf8").split("\n").find((l) => l.startsWith("| `/orbit:create-epic")), /screens are optional/i);
+});
+
+// ---- add-story: more stories for an epic that already exists ----
+const addStory = () => skillText("add-story");
+
+test("add-story starts like the other PO skills, works inside the epic's approved documents and creates only drafts", () => {
+  const skill = addStory();
+  assert.match(skill, /^---\nname: add-story\n/);
+  assert.match(skill, /^argument-hint: "<epic id or title> \[what was left out\]"$/m);
+  for (const start of ["**Azure DevOps tool names.**", "**Repos from before the rename.**", "2. Read the contract:"]) {
+    const line = (name) => skillText(name).split("\n").find((l) => l.startsWith(start));
+    assert.equal(line("add-story"), line("create-epic"), `${start} is the same text in both`);
+  }
+  assert.match(skill, /Never run `bmad-build`, `bmad-build-auto` or the dev agent/);
+  assert.match(skill, /\*\*The epic's approved documents are the frame\.\*\*[^\n]*never rewrites them[^\n]*goes back to `\/orbit:create-epic`/);
+  assert.match(skill, /\*\*Stories are created in `draft`\.\*\* Never `ready` or any later state/);
+  assert.match(skill, /\*\*A story the PO already released isn't edited here\.\*\*/);
+  assert.match(skill, /\*\*One explicit "yes" from the PO\*\* before anything is created or changed/);
+});
+
+test("add-story reads the epic's documents and its stories, and says where each thing goes before writing any", () => {
+  const skill = addStory();
+  const read = sectionOf(skill, "1. Read the epic");
+  assert.match(read, /`PRD`, `Diseno UX` and `Arquitectura`/);
+  assert.match(read, /Read them from the wiki, not from the local copy/);
+  assert.match(read, /\*\*The epic has no pages\*\*[^\n]*say so/);
+  assert.match(read, /then `get` with `expand` `All` for each one, to have its criteria/);
+  assert.ok(skill.indexOf("## 2. Say where each thing goes") < skill.indexOf("## 3. Write the stories"));
+
+  const where = sectionOf(skill, "2. Say where each thing goes");
+  const row = (start) => where.split("\n").find((l) => l.startsWith(`| ${start}`)) ?? "";
+  assert.match(row("A story already covers it"), /\| Nothing to add\. Name the story, its state and the criterion that covers it\./);
+  assert.match(row("One more case of a story that is still in `draft`"), /Offer to add the criterion to that story instead of writing a new one/);
+  assert.match(row("One more case of a story in `ready` or later"), /A new story that depends on that one\. The released story isn't touched/);
+  assert.match(row("A requirement of the PRD that no story covers"), /A new story that names the requirement/);
+  assert.match(row("Something the PRD doesn't ask for"), /a new requirement in the PRD that the PO approves with it/);
+  const no = row("It contradicts the PRD");
+  assert.match(no, /needs a screen or a flow the design doesn't have/);
+  assert.match(no, /a technical decision the architecture didn't make/);
+  assert.match(no, /\| Not here\.[^|]*`\/orbit:create-epic`/);
+  assert.match(row("Something that worked and now doesn't"), /\| A bug\./);
+  assert.match(where, /If nothing is left to write, say so and stop/);
+});
+
+test("add-story adds to the PRD without rewriting it, and to a story only while it's a draft", () => {
+  const skill = addStory();
+  const approval = sectionOf(skill, "4. Check, and ask for the PO's approval");
+  assert.match(approval, /Never publish a story that doesn't meet it/);
+  assert.match(approval, /Each new requirement, as it would read in the PRD/);
+  assert.match(approval, /that story's criteria before and after/);
+  assert.match(approval, /Without an explicit "yes", write nothing/);
+
+  const publish = sectionOf(skill, "5. Publish");
+  assert.match(publish, /a section `## Requisitos agregados`[^\n]*Change nothing else on the page/);
+  assert.match(publish, /If it's no longer in `draft`, don't change it, and say so/);
+  assert.match(publish, /a `test` of `\/rev`[^\n]*the criteria it had, word for word and in their order, and the new one at the end/);
+});
+
+test("add-story publishes a story with the fields create-epic uses, under the epic, and reads it back", () => {
+  const publish = sectionOf(addStory(), "5. Publish");
+  const epic = sectionOf(skillText("create-epic"), "4. Publish to Azure Boards");
+  for (const field of ["System.Title", "System.Description", "Microsoft.VSTS.Common.AcceptanceCriteria", "System.State", "System.Tags"]) {
+    for (const [name, text] of [["add-story", publish], ["create-epic", epic]]) assert.match(text, new RegExp(`^   - \`${field.replaceAll(".", "\\.")}\``, "m"), `${name}: ${field}`);
+  }
+  assert.match(publish, /look for it first \(same title, same parent\)/);
+  assert.match(publish, /type `parent`, from each story to the epic/);
+  assert.match(publish, /`predecessor` and `successor`/);
+  assert.match(publish, /\*\*Read everything back\*\*[^\n]*the state is `draft`, the parent is the epic, the criteria field isn't empty and the tags are there/);
+  assert.match(publish, /add the new stories to its table of work items/);
+  assert.match(sectionOf(addStory(), "6. Report"), /`\/orbit:assign <id> \[person\]`[\s\S]*`\/orbit:take-epic`/);
+});
+
+// ---- tags: what a story touches ----
+const tagsOf = (name) => {
+  const text = skillText(name);
+  const from = text.indexOf("**Tags.**");
+  assert.notEqual(from, -1, `${name} has no Tags block`);
+  return text.slice(from, text.indexOf("\n\n", text.indexOf("A story that touches none of them", from)));
+};
+
+test("a story's tags say what it touches, from its own sections, the same in create-epic and add-story", () => {
+  assert.equal(tagsOf("add-story"), tagsOf("create-epic"));
+  const tags = tagsOf("create-epic");
+  assert.match(tags, /Every story gets `bmad; orbit`, and after them each of these that applies/);
+  assert.deepEqual([...tags.matchAll(/^- `([a-z-]+)`:/gm)].map((m) => m[1]), ["ui", "data", "security"]);
+  assert.match(tags, /^- `ui`: its Design section isn't "N\/A"\.$/m);
+  assert.match(tags, /^- `data`: its "Data and migrations" section isn't "No schema change"\.$/m);
+  assert.match(tags, /^- `security`: it touches a sensitive surface: /m);
+  assert.match(tags, /A story that touches none of them carries only `bmad; orbit`/);
+  assert.match(tags, /Never add another tag, and never translate these: searches use them as written/);
+  assert.match(tags, /the skills read a story's sections, not its tags/);
+  // The two values the tags are read from are the contract's own words.
+  const contract = readFileSync(join(HERE, "story-contract.md"), "utf8");
+  assert.match(contract, /or "N\/A" if there is no UI/);
+  assert.match(contract, /If not, "No schema change"/);
+});
+
+test("the tags other searches depend on stay as they were", () => {
+  const epic = skillText("create-epic");
+  assert.match(epic, /The epic and features get `bmad; orbit` and nothing else: the duplicate check above depends on `orbit`/);
+  assert.match(epic, /\[System\.Tags\] CONTAINS 'orbit' OR \[System\.Tags\] CONTAINS 'orbita' OR \[System\.Tags\] CONTAINS 'ai-flow'/);
+  assert.match(lineOf("take-task", /`System\.Tags` = `orbit; follow-up`/), /plus what it touches when that is clear: `ui`, `data` or `security`/);
+  assert.match(skillText("take-task"), /for items tagged `follow-up` related to this story/);
+  assert.match(skillText("security-review"), /^   - `System\.Tags` = `orbit; security`\.$/m);
+});
+
+test("a planned story tagged security isn't taken for a security finding already filed", () => {
+  const search = lineOf("security-review", /Look for the ones already filed/);
+  assert.match(search, /\[System\.Tags\] CONTAINS 'security' AND \[System\.Tags\] NOT CONTAINS 'bmad'/);
+  assert.match(search, /it isn't a finding/);
+});
+
+test("the documents and the other skills say how to add a story to an epic, and what the tags mean", () => {
+  const readme = readFileSync(join(ROOT, "README.md"), "utf8");
+  assert.match(sectionOf(readme, "Comandos"), /^\| `\/orbit:add-story <épica> <qué faltó>` \| PO \/ PM \|/m);
+  const how = sectionOf(readme, "Cómo funciona");
+  assert.match(how, /`\/orbit:add-story`/);
+  for (const tag of ["ui", "data", "security"]) assert.ok(how.includes(`\`${tag}\``), `the README names the tag ${tag}`);
+  const plugin = readFileSync(join(PLUGIN, "README.md"), "utf8");
+  assert.match(plugin, /^\| `\/orbit:add-story <epic> \[what was left out\]` \| PO \/ PM \|/m);
+  assert.match(plugin, /^- Tags on work items: /m);
+  const diagram = flowDiagram();
+  assert.match(diagram, /^\s+ADD\["\/orbit:add-story<br\/>.*"\]$/m);
+  assert.match(diagram, /^\s+ADD -- ".*" --> E$/m);
+  assert.match(diagram, /^\s+ADD -\. ".*" \.-> B$/m);
+  const epic = skillText("create-epic");
+  assert.match(lineOf("create-epic", /^- \*\*A single story\*\*/), /`\/orbit:add-story` is the direct way/);
+  assert.match(sectionOf(epic, "5. Wrap up"), /`\/orbit:add-story <epic id>`/);
+  assert.match(skillText("setup"), /^- `\/orbit:add-story <epic> <what was left out>`: /m);
 });

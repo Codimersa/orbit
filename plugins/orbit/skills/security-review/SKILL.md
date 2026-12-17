@@ -76,7 +76,7 @@ In the chat, keep it short:
 
 Ask which findings to file in Boards: all the confirmed ones, some, or none. With a "yes":
 
-1. **Look for the ones already filed.** `mcp__azure-devops__wit_query`, action `wiql`: `SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project AND [System.Tags] CONTAINS 'security' AND [System.State] <> '<states.closed>'`, then read the titles (`wit_work_item`, action `get_batch`). Show a finding that is already there as "already filed" with its ID and state, and don't file it again.
+1. **Look for the ones already filed.** `mcp__azure-devops__wit_query`, action `wiql`: `SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project AND [System.Tags] CONTAINS 'security' AND [System.Tags] NOT CONTAINS 'bmad' AND [System.State] <> '<states.closed>'` (a planned story that touches security carries `security` too, next to `bmad`: it isn't a finding), then read the titles (`wit_work_item`, action `get_batch`). Show a finding that is already there as "already filed" with its ID and state, and don't file it again.
 2. **One work item per root cause**, not per line: the same missing check in five handlers is one item that lists the five.
 3. **Create it** with `mcp__azure-devops__wit_work_item_write`, action `create`: type `workItemTypes.bug` when bugs are configured, otherwise `workItemTypes.story`. Fields:
    - `System.Title`: `Security: <what is wrong> in <area>`.

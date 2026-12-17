@@ -79,6 +79,14 @@ export function referenceCommit(content) {
   return content.match(/\bcommit\b[^`\n]*`([0-9a-f]{7,40})`/i)?.[1] ?? "";
 }
 
+// The commit up to which the tech lead reviewed the map, when automatic runs (`/orbit:map auto`)
+// wrote after it. They leave this line on the map's first page:
+// **Actualización automática:** de `abc1234` a `def5678` (2026-12-16), sin revisar.
+// "" when the page has no such line: everything on the map was reviewed.
+export function referenceReviewed(content) {
+  return content.match(/^\**\s*Actualizaci[oó]n autom[aá]tica\s*:?\**\s*:?[^`\n]*`([0-9a-f]{7,40})`/im)?.[1] ?? "";
+}
+
 // The attached files a page links, as `](/.attachments/<name>)`. A name is a plain file name: one
 // that would leave the folder, or that a file system can't hold, is left out.
 export function attachmentNames(content) {
@@ -128,7 +136,8 @@ export function renderIndex(config, pages, missing, today) {
   if (!ref.length) out.push(`- There is no map of the code in the wiki yet (\`${r.reference}\`). \`/orbit:map\` makes it.`);
   for (const p of ref) {
     const root = p.path === r.reference;
-    out.push(`- ${link(p)}${root ? ` — made from commit \`${p.refCommit || "unknown"}\`` : ""}`);
+    const unreviewed = root && p.refReviewed ? `; updated by automatic runs since \`${p.refReviewed}\`, not reviewed by the tech lead yet` : "";
+    out.push(`- ${link(p)}${root ? ` — made from commit \`${p.refCommit || "unknown"}\`${unreviewed}` : ""}`);
   }
   out.push(``, `## Ideas`, ``);
   const ideas = pages.filter((p) => under(p.path, r.ideas));
@@ -218,7 +227,7 @@ export async function pull({ config, out, api, download, today, statusOnly = fal
         pulledAt: today,
         ...(attached.length ? { attachments: attached } : {}),
         ...(under(p.path, r.ideas) ? { ideaState: ideaState(content), summary: summary(content) } : {}),
-        ...(p.path === r.reference ? { refCommit: referenceCommit(content) } : {}),
+        ...(p.path === r.reference ? { refCommit: referenceCommit(content), ...(referenceReviewed(content) ? { refReviewed: referenceReviewed(content) } : {}) } : {}),
       });
     } catch (error) {
       failed.push({ path: p.path, error: String(error.message || error) });
@@ -261,7 +270,7 @@ export async function pull({ config, out, api, download, today, statusOnly = fal
     failed,
     attachments,
     contract: contractStored ? { path: r.contract, file: contractStored.file } : null,
-    reference: refRoot ? { path: r.reference, commit: refRoot.refCommit || "" } : null,
+    reference: refRoot ? { path: r.reference, commit: refRoot.refCommit || "", ...(refRoot.refReviewed ? { reviewed: refRoot.refReviewed } : {}) } : null,
     pages: pages.map(({ path, state }) => {
       const k = kept.find((x) => x.path === path);
       return { path, state: failed.some((f) => f.path === path) ? "failed" : state, ...(k?.ideaState !== undefined ? { ideaState: k.ideaState } : {}) };

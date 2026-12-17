@@ -7,6 +7,7 @@ flowchart TD
     subgraph LEAD["Tech lead"]
         S["/orbit:setup lead<br/>prepara el repo"]
         MAP["/orbit:map<br/>Wiki: /Referencia"]
+        AM["Job orbit-map<br/>actualiza /Referencia, sin revisar"]
     end
 
     subgraph PO["PO / PM"]
@@ -16,6 +17,7 @@ flowchart TD
         B["/orbit:create-epic<br/>BMAD: PRD, diseño, arquitectura, historias"]
         C{"¿Aprueba<br/>cada etapa?"}
         D["Documentos en Wiki: /Epicas<br/>Historias en Boards: Draft"]
+        ADD["/orbit:add-story<br/>historias que le faltaron a una épica"]
         BUG["Reporta un Bug en Boards<br/>pasos, esperado, actual"]
         E{"¿Historia o bug<br/>listo?"}
         AS["/orbit:assign o Boards<br/>To-Do + persona asignada"]
@@ -25,6 +27,8 @@ flowchart TD
 
     subgraph DEV["Dev"]
         F["/orbit:take-task id<br/>Plan"]
+        TE["/orbit:take-epic id<br/>planes de todas las historias liberadas"]
+        GE{"¿Aprueba<br/>los planes?"}
         R["Bug: test que<br/>reproduce el fallo"]
         G{"¿Aprueba<br/>el plan?"}
         H["Tasks + rama feature/ o fix/<br/>Boards: In Progress"]
@@ -46,8 +50,14 @@ flowchart TD
     C -- "No, corregir" --> B
     C -- "Sí" --> D --> E
     BUG --> E
+    D -. "algo quedó afuera" .-> ADD
+    ADD -- "en borrador, bajo la épica" --> E
+    ADD -. "cambia el PRD, el diseño o la arquitectura" .-> B
     E -- "No, corregir en Boards" --> E
     E -- "Sí" --> AS --> F
+    AS -- "toda la épica" --> TE --> GE
+    GE -- "No" --> TE
+    GE -- "Sí: una historia tras otra" --> H
     F -- "Historia" --> G
     F -- "Bug" --> R --> G
     G -- "No" --> F
@@ -60,10 +70,20 @@ flowchart TD
     N -- "No: vuelve a In Progress" --> I
     N -- "Sí" --> O
     L -. "después de cada épica" .-> MAP
+    L -. "en cada merge, si el repo tiene el job" .-> AM
+    AM -. "lo revisa el tech lead" .-> MAP
     SR -. "hallazgos en Draft" .-> E
 ```
 
 Los rombos son decisiones de una persona: nada avanza sin ellas. Solo el PO pasa una historia o un bug a **To-Do** (en Boards o con `/orbit:assign`) y a **Done** (en Boards). Un bug no pasa por BMAD: el PO lo reporta en Boards y sigue el mismo camino desde To-Do.
+
+Si a una épica le faltó algo, `/orbit:add-story` agrega las historias sin planear la épica otra vez: lee sus documentos y sus historias, avisa lo que ya está cubierto y publica las nuevas como borrador. Lo que cambia el PRD, el diseño o la arquitectura no entra por ahí: vuelve a `/orbit:create-epic`. Cada historia lleva etiquetas con lo que toca (`ui`, `data`, `security`), para filtrar el tablero.
+
+En `/orbit:create-epic`, las pantallas del diseño son opcionales: antes de esa etapa el PO elige entre pantallas en HTML y un diseño solo en texto. La etapa de diseño y su aprobación no se saltan; sin pantallas, cada historia con interfaz dice qué ve la persona.
+
+Una épica entera se toma con `/orbit:take-epic`: el dev aprueba juntos los planes de todas las historias liberadas y Claude las implementa una tras otra. Cada historia sigue teniendo su rama, sus Tasks y su pull request; la que depende de otra sin mergear sale de la rama de esa otra, y su pull request queda como borrador hasta que se mergea el de abajo. El detalle: [README](../README.md#tomar-una-épica-entera).
+
+El mapa del código se actualiza de dos maneras: el tech lead con `/orbit:map`, o el job `orbit-map` después de cada merge, si el repo lo tiene. Lo que escribe el job queda marcado sin revisar hasta la siguiente vez que el tech lead corre `/orbit:map`. Qué necesita y qué conviene saber: [README](../README.md#el-mapa-al-día).
 
 La configuración del tablero y de GitHub: [azure-boards-github-setup.md](azure-boards-github-setup.md).
 
