@@ -18,6 +18,7 @@ flowchart TD
         C{"¿Aprueba<br/>cada etapa?"}
         D["Documentos en Wiki: /Epicas<br/>Historias en Boards: Draft"]
         ADD["/orbit:add-story<br/>historias que le faltaron a una épica"]
+        REF["/orbit:refine<br/>cambia documentos e historias ya publicados"]
         BUG["Reporta un Bug en Boards<br/>pasos, esperado, actual"]
         E{"¿Historia o bug<br/>listo?"}
         AS["/orbit:assign o Boards<br/>To-Do + persona asignada"]
@@ -52,7 +53,9 @@ flowchart TD
     BUG --> E
     D -. "algo quedó afuera" .-> ADD
     ADD -- "en borrador, bajo la épica" --> E
-    ADD -. "cambia el PRD, el diseño o la arquitectura" .-> B
+    ADD -. "cambia el PRD, el diseño o la arquitectura" .-> REF
+    D -. "hay que cambiar algo" .-> REF
+    REF -- "Wiki y Boards actualizados" --> E
     E -- "No, corregir en Boards" --> E
     E -- "Sí" --> AS --> F
     AS -- "toda la épica" --> TE --> GE
@@ -77,7 +80,9 @@ flowchart TD
 
 Los rombos son decisiones de una persona: nada avanza sin ellas. Solo el PO pasa una historia o un bug a **To-Do** (en Boards o con `/orbit:assign`) y a **Done** (en Boards). Un bug no pasa por BMAD: el PO lo reporta en Boards y sigue el mismo camino desde To-Do.
 
-Si a una épica le faltó algo, `/orbit:add-story` agrega las historias sin planear la épica otra vez: lee sus documentos y sus historias, avisa lo que ya está cubierto y publica las nuevas como borrador. Lo que cambia el PRD, el diseño o la arquitectura no entra por ahí: vuelve a `/orbit:create-epic`. Cada historia lleva etiquetas con lo que toca (`ui`, `data`, `security`), para filtrar el tablero.
+Si a una épica le faltó algo, `/orbit:add-story` agrega las historias sin planear la épica otra vez: lee sus documentos y sus historias, avisa lo que ya está cubierto y publica las nuevas como borrador. Lo que cambia el PRD, el diseño o la arquitectura no entra por ahí: primero se cambia con `/orbit:refine`. Cada historia lleva etiquetas con lo que toca (`ui`, `data`, `security`), para filtrar el tablero.
+
+Para cambiar algo ya publicado, `/orbit:refine` toma una historia o una épica: cambia cada documento con el agente que lo escribió y con la aprobación de siempre, sigue el cambio hasta las historias que toca, y publica las páginas de la Wiki y las historias juntas. Una historia que un dev ya tiene en progreso no se toca: queda un comentario para que el dev y el PO lo resuelvan.
 
 En `/orbit:create-epic`, las pantallas del diseño son opcionales: antes de esa etapa el PO elige entre pantallas en HTML y un diseño solo en texto. La etapa de diseño y su aprobación no se saltan; sin pantallas, cada historia con interfaz dice qué ve la persona.
 

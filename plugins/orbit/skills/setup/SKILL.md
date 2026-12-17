@@ -56,6 +56,7 @@ End with what is theirs:
 - `/orbit:idea [title]`: saves an idea in the wiki even if it isn't finished, and continues it later.
 - `/orbit:create-epic <idea or wiki page>`: from a finished idea to stories in Boards, with their approval at each stage.
 - `/orbit:add-story <epic> <what was left out>`: more stories for an epic that already exists, without planning it again.
+- `/orbit:refine <id> [what to change]`: changes a story or an epic's documents that are already published, and keeps the wiki and the board saying the same thing.
 - `/orbit:assign <id> [person]`: releases a story to the devs (moves it to `ready`) and assigns it, without opening Boards. It works because this machine has the PO role.
 - Only they do it: move a story to `ready` when a dev should take it (in Boards or with the command above), and to `closed` after testing it (in Boards). Use the board's real state names from the configuration.
 

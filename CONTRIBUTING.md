@@ -4,6 +4,7 @@ Para quien cambia o publica Orbit. El uso está en el [README](README.md).
 
 - Cambios por PR, con revisión. Cada cambio se anota en [`CHANGELOG.md`](CHANGELOG.md) (primero bajo *Unreleased*).
 - Cada cambio sube la versión en `plugins/orbit/.claude-plugin/plugin.json`, en `.claude-plugin/marketplace.json` y en `package.json` (las tres iguales).
+- Cada versión actualiza el [README](README.md) con lo nuevo, en el mismo cambio. Un comando nuevo tiene su fila en **Comandos** (y en `plugins/orbit/README.md`), y lo que una persona necesita saber para usarlo tiene su sección o su línea. Una prueba revisa que cada skill tenga su fila en los dos.
 - Valida antes de hacer merge: `claude plugin validate .` y `npm test` (pruebas del CLI, del hook de protección, del lanzador de Azure DevOps y de los programas que bajan la Wiki y suben las pantallas de diseño). Las pruebas no cubren el texto de las skills: un cambio ahí se prueba corriendo el comando en un repo de prueba.
 - Si cambias lo que el hook de protección le devuelve al agente (las respuestas recortadas de Azure Boards), corre también `npm run check:live`: abre una sesión real de Claude Code con un conector de mentira y dice si el agente recibió la respuesta corta. `npm test` solo prueba lo que el hook imprime. Necesita `claude` con sesión iniciada en esa terminal, gasta unos pocos tokens de un modelo pequeño y no toca ningún tablero.
 - Al publicar una versión: mueve *Unreleased* a la versión nueva en el CHANGELOG, haz commit y crea el tag `orbit-v<versión>`.

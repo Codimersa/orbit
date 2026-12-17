@@ -16,7 +16,7 @@ An epic's stories are cut from its PRD once, and something always turns up later
 
 **Fixed rules:**
 - BMAD only plans. Never run `bmad-build`, `bmad-build-auto` or the dev agent (`bmad-agent-dev`).
-- **The epic's approved documents are the frame.** A new story is written from the PRD, the design and the architecture the epic already has. This skill never rewrites them, and it isn't a way around their approvals: what doesn't fit in them goes back to `/orbit:create-epic` (step 2).
+- **The epic's approved documents are the frame.** A new story is written from the PRD, the design and the architecture the epic already has. This skill never rewrites them, and it isn't a way around their approvals: what doesn't fit in them is changed first, with `/orbit:refine` (step 2).
 - **Nothing is added twice.** Every request is checked against the stories the epic already has, before anything is written.
 - **Stories are created in `draft`.** Never `ready` or any later state: only the PO releases a story, in Boards or with `/orbit:assign`.
 - **A story the PO already released isn't edited here.** Its criteria are what a dev is building, or about to.
@@ -53,7 +53,7 @@ Take what was left out one thing at a time, and show the PO a table: the thing, 
 | One more case of a story in `ready` or later | A new story that depends on that one. The released story isn't touched; the PO can still change it in Boards. |
 | A requirement of the PRD that no story covers | A new story that names the requirement. |
 | Something the PRD doesn't ask for, in line with its goal and small enough for one story | A new story, and a new requirement in the PRD that the PO approves with it (step 4). |
-| It contradicts the PRD (a requirement, what it left out of scope, who it's for), needs a screen or a flow the design doesn't have, or needs a technical decision the architecture didn't make | Not here. It changes a document someone approved: say which one and what would change, and that `/orbit:create-epic` with that idea goes through its stages again. `/orbit:idea` keeps it meanwhile. |
+| It contradicts the PRD (a requirement, what it left out of scope, who it's for), needs a screen or a flow the design doesn't have, or needs a technical decision the architecture didn't make | Not here. It changes a document someone approved: say which one and what would change. `/orbit:refine <epic id>` changes that document with its approvals, and the stories that depend on it; then this command adds the story that's missing. When it changes the epic's goal or most of its requirements, it's another epic: `/orbit:create-epic`. `/orbit:idea` keeps it meanwhile. |
 | Something that worked and now doesn't | A bug. The PO reports it in Boards. |
 | More than three or four stories | Probably another epic. Say so, and go on only with the PO's "yes". |
 
@@ -112,7 +112,7 @@ If a call fails or times out, don't retry in a loop, and look for the item (same
 
 ## 6. Report
 
-A table with ID, title and link (`https://dev.azure.com/<organization>/<project>/_workitems/edit/<id>`) for what was created or changed. Then what wasn't added and where it goes instead: already covered, a bug, or back to `create-epic`. Remind the PO:
+A table with ID, title and link (`https://dev.azure.com/<organization>/<project>/_workitems/edit/<id>`) for what was created or changed. Then what wasn't added and where it goes instead: already covered, a bug, or a change to an approved document (`/orbit:refine`). Remind the PO:
 
 - The new stories are drafts: review each one and release it in Boards, or here with `/orbit:assign <id> [person]`.
 - If a dev is taking the whole epic with `/orbit:take-epic`, the new stories join its queue the next time that command runs, once they are released.

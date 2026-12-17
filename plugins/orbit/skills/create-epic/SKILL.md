@@ -194,3 +194,4 @@ Show a table with ID, type, title and link (`https://dev.azure.com/<organization
 - Review each story and move it to `ready` when a dev should take it: in Boards, or here with `/orbit:assign <id> [person]`, which also assigns it.
 - From now on, stories change in Boards and documents in the wiki, not in `_bmad-output/`.
 - If the epic turns out to have left something out, `/orbit:add-story <epic id>` adds the stories without planning the epic again.
+- To change a story or an approved document later, `/orbit:refine <id>`: it changes the wiki and the stories together, with the same approvals.

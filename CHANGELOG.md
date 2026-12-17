@@ -8,6 +8,44 @@ Changes to the `orbit` plugin (Orbit), called `ai-flow` until 1.18.2 and `orbita
 
 Each release updates the version in `plugins/orbit/.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json` and `package.json` (all the same), adds an entry here and gets a git tag `orbit-v<version>` (`orbita-v<version>` in 2.x, `ai-flow-v<version>` up to 1.18.2).
 
+## [3.13.0] - 2026-12-17
+
+For the PO: what is already published can be changed from one place. `/orbit:refine` takes a story or an epic, changes the documents and the stories the change touches, and updates the wiki and the board together. No config key changes.
+
+Tested: `npm test` (317 tests, 7 new) and `claude plugin validate .`. The new tests read the skill's text: its rules, that each document's agent and approval are the ones `create-epic` gives that stage, that the parts of `create-epic` it points to exist under those names, the order it publishes in, and that the documents and the other skills name the command.
+
+Not run: `refine` with a model. No page and no story was changed on a wiki or a board.
+
+### Added
+
+- **`/orbit:refine <id> [what to change]`**, for POs and PMs. With a story's ID it refines that story; with an epic's, its documents and its stories.
+  - **It finds where the change starts** (PRD, design, architecture or the stories) and follows it down: every later document and every story that names what changes is checked, and the PO sees the whole list before any agent writes.
+  - **Each document is changed by the BMAD agent that wrote it** and approved as in `create-epic`, for the documents that change and only those. The agent changes only what the refinement needs. A requirement that goes away is marked as withdrawn, not deleted or renumbered.
+  - **A story is changed only while nobody is building it**: in `draft`; in `ready` only on the PO's machine, with a comment that says what changed; never in progress or later, where it proposes a comment for the dev and the PO instead. It never changes a story's state. It can split a story in two, and it keeps the tags `ui`, `data` and `security` in line with the story's sections.
+  - **Nothing is written until everything is approved.** Then screens, pages, stories and comments, in that order. Every page and every story is read again right before it's written, so nobody's edit is overwritten. Each changed page gets a line under "Cambios": the date, what changed and who approved it.
+  - **With no change named, it reviews**: it lists what a dev would have to guess, and the PO chooses what to fix.
+
+### Changed
+
+- **`add-story`** sends a change to an approved document to `refine`. It sent it to `create-epic`, which is now only for what amounts to another epic.
+- **`create-epic`** and **`setup`** name the command where they say what comes next.
+- `README.md` has a section "Refinar una historia o una épica"; `docs/flujo.md` has the command in the diagram.
+- `CONTRIBUTING.md`: every version updates the README with what's new, in the same change. A test now fails when a skill has no row in the commands table of `README.md` or of `plugins/orbit/README.md`.
+
+## [3.12.1] - 2026-12-17
+
+Documentation only: the README now tells what 3.8.0 to 3.12.0 added that it didn't yet. No change to the skills, the guard, the CLI or the configuration.
+
+Tested: `npm test` (310 tests, 4 new) and `claude plugin validate .`. The new tests check the two new sections against the skills' own text (one row for each case `add-story` sorts, the tags in the skills' order), and that every link to a section of the README points to a heading it has.
+
+### Changed
+
+- `README.md`, new section "Agregar historias a una épica": where `add-story` sends each thing an epic left out, and what it never does (publish without the PO's "yes", rewrite the PRD, edit a released story).
+- `README.md`, new section "Etiquetas en Boards": the tags each kind of work item gets, and when a story carries `ui`, `data` or `security`.
+- `README.md`, "Cómo funciona": a released story's criteria are the PO's, and what Claude does when a plan would change one (3.8.0).
+- `README.md`, "Sumar un repo": the `language` key and what it changes (3.8.0).
+- `README.md`, "Si algo falla": three new rows, for `add-story`, for a criterion waiting for the PO and for a story `take-epic` left out.
+
 ## [3.12.0] - 2026-12-16
 
 Two things for the PO. An epic that left something out can get more stories without being planned again, and the tags on a story now say what it touches. No config key changes. Work items that already exist keep their tags.

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, existsSync, mkdtempSync, mkdirSync, writeFileSync, copyFileSync, chmodSync } from "node:fs";
+import { readFileSync, readdirSync, existsSync, mkdtempSync, mkdirSync, writeFileSync, copyFileSync, chmodSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -1023,7 +1023,7 @@ test("add-story starts like the other PO skills, works inside the epic's approve
     assert.equal(line("add-story"), line("create-epic"), `${start} is the same text in both`);
   }
   assert.match(skill, /Never run `bmad-build`, `bmad-build-auto` or the dev agent/);
-  assert.match(skill, /\*\*The epic's approved documents are the frame\.\*\*[^\n]*never rewrites them[^\n]*goes back to `\/orbit:create-epic`/);
+  assert.match(skill, /\*\*The epic's approved documents are the frame\.\*\*[^\n]*never rewrites them[^\n]*is changed first, with `\/orbit:refine`/);
   assert.match(skill, /\*\*Stories are created in `draft`\.\*\* Never `ready` or any later state/);
   assert.match(skill, /\*\*A story the PO already released isn't edited here\.\*\*/);
   assert.match(skill, /\*\*One explicit "yes" from the PO\*\* before anything is created or changed/);
@@ -1048,7 +1048,7 @@ test("add-story reads the epic's documents and its stories, and says where each 
   const no = row("It contradicts the PRD");
   assert.match(no, /needs a screen or a flow the design doesn't have/);
   assert.match(no, /a technical decision the architecture didn't make/);
-  assert.match(no, /\| Not here\.[^|]*`\/orbit:create-epic`/);
+  assert.match(no, /\| Not here\.[^|]*`\/orbit:refine <epic id>`[^|]*it's another epic: `\/orbit:create-epic`/);
   assert.match(row("Something that worked and now doesn't"), /\| A bug\./);
   assert.match(where, /If nothing is left to write, say so and stop/);
 });
@@ -1133,9 +1133,210 @@ test("the documents and the other skills say how to add a story to an epic, and 
   const diagram = flowDiagram();
   assert.match(diagram, /^\s+ADD\["\/orbit:add-story<br\/>.*"\]$/m);
   assert.match(diagram, /^\s+ADD -- ".*" --> E$/m);
-  assert.match(diagram, /^\s+ADD -\. ".*" \.-> B$/m);
+  assert.match(diagram, /^\s+ADD -\. ".*" \.-> REF$/m);
   const epic = skillText("create-epic");
   assert.match(lineOf("create-epic", /^- \*\*A single story\*\*/), /`\/orbit:add-story` is the direct way/);
   assert.match(sectionOf(epic, "5. Wrap up"), /`\/orbit:add-story <epic id>`/);
   assert.match(skillText("setup"), /^- `\/orbit:add-story <epic> <what was left out>`: /m);
+});
+
+// ---- the README tells what 3.8.0 to 3.12.0 added ----
+const rootReadme = () => readFileSync(join(ROOT, "README.md"), "utf8");
+const tableRows = (text) => text.split("\n").filter((l) => l.startsWith("| ")).slice(1);
+
+test("the README has a section for adding stories to an epic, with each case add-story sorts", () => {
+  const readme = rootReadme();
+  const section = sectionOf(readme, "Agregar historias a una épica");
+  assert.ok(readme.indexOf("## Comandos") < readme.indexOf("## Agregar historias a una épica"));
+  assert.ok(readme.indexOf("## Agregar historias a una épica") < readme.indexOf("## Tomar una épica entera"));
+  // One row per case of the skill's table; "more than three or four stories" is a note below it.
+  const cases = tableRows(sectionOf(skillText("add-story"), "2. Say where each thing goes"));
+  assert.equal(tableRows(section).length, cases.length - 1);
+  assert.match(cases.at(-1), /^\| More than three or four stories \|/);
+  assert.match(section, /\*\*Más de tres o cuatro historias probablemente son otra épica\.\*\*/);
+  assert.match(section, /Cambia un documento aprobado: primero se cambia con `\/orbit:refine`, y después se agrega la historia/);
+  assert.match(section, /\*\*Nada se publica sin un "sí" del PO\*\*/);
+  assert.match(section, /\*\*Las historias nuevas quedan en borrador\*\*[^\n]*`\/orbit:assign`/);
+  assert.match(section, /bajo "Requisitos agregados", con la fecha y quién lo aprobó/);
+  assert.match(skillText("add-story"), /a section `## Requisitos agregados`/);
+  assert.match(section, /\*\*Una historia ya liberada no se edita\.\*\*/);
+  assert.match(section, /`\/orbit:take-epic`/);
+  assert.match(sectionOf(readme, "Cómo funciona"), /\]\(#agregar-historias-a-una-épica\)/);
+  assert.match(sectionOf(readme, "Si algo falla"), /^\| `\/orbit:add-story` no agregó algo que pediste \|/m);
+});
+
+test("the README says which tags each kind of work item gets, and they are the ones the skills write", () => {
+  const readme = rootReadme();
+  const section = sectionOf(readme, "Etiquetas en Boards");
+  const row = (start) => section.split("\n").find((l) => l.startsWith(`| ${start}`)) ?? "";
+  assert.match(row("Épica o feature"), /\| `bmad; orbit` \|$/);
+  assert.match(row("Historia de `create-epic` o de `add-story`"), /`bmad; orbit`, más lo que toca: `ui`, `data`, `security`/);
+  assert.match(row("Pendiente que un dev encontró"), /`orbit; follow-up`, más lo que toca cuando está claro/);
+  assert.match(row("Hallazgo de `/orbit:security-review`"), /\| `orbit; security` \|$/);
+  // The three tags, in the skills' order.
+  assert.deepEqual(
+    [...section.matchAll(/^\| `([a-z-]+)` \|/gm)].map((m) => m[1]),
+    [...tagsOf("create-epic").matchAll(/^- `([a-z-]+)`:/gm)].map((m) => m[1]),
+  );
+  assert.match(section, /Orbit no decide nada por una etiqueta/);
+  assert.match(section, /\*\*No se traducen\.\*\*/);
+  assert.match(section, /En una historia planeada va junto a `bmad`; en un hallazgo de una revisión, no/);
+  assert.ok(readme.indexOf("## Seguridad") < readme.indexOf("## Etiquetas en Boards"));
+  assert.match(sectionOf(readme, "Cómo funciona"), /\]\(#etiquetas-en-boards\)/);
+});
+
+test("the README tells what 3.8.0 changed for people: the PO's criteria and the language of the board", () => {
+  const readme = rootReadme();
+  assert.match(sectionOf(readme, "Cómo funciona"), /Los criterios de una historia liberada son del PO\.[^\n]*Claude no lo cambia: propone un comentario para el PO, espera su respuesta[^\n]*"Scope changes"/);
+  assert.match(skillText("take-task"), /\*\*Never edit the acceptance criteria field yourself\.\*\*/);
+  assert.match(skillText("take-task"), /In the pull request, under "Scope changes"/);
+  const repo = sectionOf(readme, "Sumar un repo");
+  assert.match(repo, /`\/orbit:setup lead` propone `"language": "es"` en `\.claude\/orbit\.json`/);
+  assert.match(repo, /\*\*Dado\*\*, \*\*Cuando\*\*, \*\*Entonces\*\*/);
+  assert.match(lineOf("setup", /\*\*Language of the board\*\*/), /Task titles, the keywords of the acceptance criteria, comments and follow-up items/);
+  const fails = sectionOf(readme, "Si algo falla");
+  assert.match(fails, /^\| Claude dejó un comentario para el PO sobre un criterio/m);
+  assert.match(fails, /^\| `\/orbit:take-epic` dejó fuera una historia \|/m);
+});
+
+test("every link to a section of the README points to a heading the README has", () => {
+  const readme = rootReadme();
+  // GitHub's anchors: lower case, punctuation out, spaces to hyphens.
+  const anchor = (heading) => heading.toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, "").trim().replace(/\s/g, "-");
+  const headings = new Set([...readme.matchAll(/^#{1,6} (.+)$/gm)].map((m) => anchor(m[1])));
+  const links = [...readme.matchAll(/\]\(#([^)]+)\)/g)].map((m) => m[1]);
+  assert.ok(links.length >= 10, `only ${links.length} links found`);
+  for (const link of links) assert.ok(headings.has(link), `no heading for #${link}`);
+});
+
+// ---- refine: change what is already published ----
+const refine = () => skillText("refine");
+
+test("refine starts like the other PO skills, and never changes a story's state or a story a dev is building", () => {
+  const skill = refine();
+  assert.match(skill, /^---\nname: refine\n/);
+  assert.match(skill, /^argument-hint: "<epic or story id> \[what to change\]"$/m);
+  for (const start of ["**Azure DevOps tool names.**", "**Repos from before the rename.**", "2. Read the contract:"]) {
+    const line = (name) => skillText(name).split("\n").find((l) => l.startsWith(start));
+    assert.equal(line("refine"), line("create-epic"), `${start} is the same text in both`);
+  }
+  assert.match(skill, /Never run `bmad-build`, `bmad-build-auto` or the dev agent/);
+  assert.match(skill, /\*\*The wiki and the board end up saying the same thing\.\*\*/);
+  assert.match(skill, /\*\*Nothing is written until everything is approved\.\*\*/);
+  assert.match(skill, /\*\*A story is changed only while nobody is building it\.\*\* In `draft`, yes\. In `ready`, only on the PO's machine, and with a comment that says what changed\. In `inProgress` or later, never here/);
+  assert.match(skill, /\*\*Never change a story's state\.\*\*/);
+  assert.match(skill, /\*\*Never overwrite someone else's edit\.\*\*/);
+  assert.match(skill, /\*\*One explicit "yes" from the PO\*\* before anything is written/);
+  // The role is read from the file assign reads it from.
+  const role = "Read the role from `~/.claude/orbit.user.json` (on Windows, `%USERPROFILE%\\.claude\\orbit.user.json`).";
+  assert.ok(skill.includes(role), "refine reads the role");
+  assert.ok(skillText("assign").includes(role), "assign reads the role from the same file");
+  assert.match(skill, /with the role `po`, a story in `ready` can be changed; with another role, or none, only a story in `draft`/);
+});
+
+test("refine finds where a change starts and changes the documents in the order they were planned, with create-epic's agents and approvals", () => {
+  const skill = refine();
+  const where = sectionOf(skill, "2. Say what the change touches");
+  assert.deepEqual(tableRows(where).map((l) => l.split("|")[2].trim()), ["The PRD", "The design", "The architecture", "The stories"]);
+  assert.match(where, /every document after that one is checked against the change, and so is every story/);
+
+  const documents = sectionOf(skill, "3. Change the documents, in order");
+  const mine = tableRows(documents).map((l) => l.split("|").map((c) => c.trim()));
+  assert.deepEqual(mine.map((r) => r[1]), ["`PRD`", "`Diseno UX`", "`Arquitectura`"]);
+  const theirs = skillText("create-epic").split("\n").filter((l) => /^\| (PRD|UI design|Architecture) \|/.test(l)).map((l) => l.split("|").map((c) => c.trim()));
+  assert.equal(theirs.length, 3);
+  assert.deepEqual(mine.map((r) => [r[2], r[3]]), theirs.map((r) => [r[2], r[4]]), "the agent and the approval of each stage");
+  assert.match(documents, /\*\*change only what the refinement needs\*\*: every other line stays word for word/);
+  assert.match(documents, /Don't go on to the next document without a "yes"/);
+  assert.match(documents, /never take one person's "yes" for another's/);
+  assert.match(documents, /One that goes away isn't deleted or renumbered/);
+  assert.match(documents, /never edit it there/);
+  // The parts of create-epic it sends the reader to exist there, under those names.
+  const epic = skillText("create-epic");
+  for (const name of ["Security", "Design system", "Screens", "Postgres", "Code graph", "Tags", "The design's screens"]) {
+    assert.ok(skill.includes(`"${name}"`), `refine names "${name}"`);
+    assert.match(epic, new RegExp(`\\*\\*${name}\\.?\\*\\*`), `create-epic has "${name}"`);
+  }
+});
+
+test("with no change named, refine reviews and the PO chooses what to fix; what isn't a refinement goes elsewhere", () => {
+  const where = sectionOf(refine(), "2. Say what the change touches");
+  assert.match(where, /\*\*With no change named\*\*/);
+  assert.match(where, /list what a dev would have to guess/);
+  assert.match(where, /Show the list, ask which ones to fix, and go on with those as the change\. With nothing to fix, say so and stop/);
+  assert.match(where, /that's another epic, for `\/orbit:create-epic`/);
+  assert.match(where, /It only adds stories[^\n]*`\/orbit:add-story`/);
+  assert.match(where, /Something that worked and now doesn't: a bug/);
+});
+
+test("what refine does to a story depends on its state, and the tags follow the story's sections", () => {
+  const section = sectionOf(refine(), "4. Change the stories");
+  const row = (start) => section.split("\n").find((l) => l.startsWith(`| ${start}`)) ?? "";
+  assert.equal(tableRows(section).length, 5);
+  assert.match(row("`draft`"), /\| Rewritten \(below\) and updated in step 5\. \|/);
+  assert.match(row("`ready`, and the role is `po`"), /plus a comment on the story that says what changed/);
+  assert.match(row("`ready`, and the role isn't `po`"), /\| Not changed here\./);
+  assert.match(row("`inProgress` or `blocked`"), /\| Never changed here: a dev is building it against the criteria it had\.[^|]*propose a comment/);
+  assert.match(row("`pendingAcceptance` or `closed`"), /`\/orbit:add-story`[^|]*or a bug/);
+  assert.match(section, /Only a story that can be changed here can be split\. The original keeps its ID/);
+  assert.match(section, /add or remove `ui`, `data` or `security`\. Leave every other tag as it is/);
+  assert.match(section, /Never publish a story that doesn't meet it/);
+  assert.match(section, /don't remove it; say so, and the PO removes it in Boards/);
+});
+
+test("refine writes the pages before the stories, reads each one again first, and leaves a record on the page", () => {
+  const publish = sectionOf(refine(), "5. One approval, then publish");
+  assert.match(publish, /Without an explicit "yes", write nothing/);
+  const steps = ["1. **Screens**", "2. **Pages.**", "3. **Stories.**", "4. **New stories from a split**", "5. **Comments**", "6. **Read everything back**", "7. **The epic's page**"];
+  const at = steps.map((step) => publish.indexOf(step));
+  assert.ok(at.every((place, i) => place !== -1 && (i === 0 || place > at[i - 1])), `the steps are there, in order: ${at}`);
+  assert.match(publish, /read it again \(`get_page_content`\) and compare it with the text you kept in step 1[^\n]*never overwrite it silently/);
+  assert.match(sectionOf(refine(), "1. Read what there is"), /keep each one's text as you read it: step 5 compares against it/);
+  assert.match(publish, /under `## Cambios` \(create the section if the page doesn't have it\): the date, what changed in one sentence, and who approved it/);
+  assert.match(publish, /Never rename or move a page/);
+  assert.match(publish, /a `test` of `\/rev` with the revision you read, then a `replace` of only the fields that change/);
+  assert.match(publish, /Never `\/fields\/System\.State`/);
+  assert.match(publish, /If its state is no longer one this skill can change, or its `rev` isn't the one you read, don't write/);
+  assert.match(publish, /leaves the wiki ahead of the board: report exactly what was written and what wasn't/);
+  assert.match(sectionOf(refine(), "6. Report"), /`\/orbit:take-epic`[^\n]*planned and approved again/);
+});
+
+test("the documents and the other skills say how to refine what is published", () => {
+  const readme = rootReadme();
+  assert.match(sectionOf(readme, "Comandos"), /^\| `\/orbit:refine <id> \[qué cambiar\]` \| PO \/ PM \|/m);
+  const section = sectionOf(readme, "Refinar una historia o una épica");
+  assert.ok(readme.indexOf("## Agregar historias a una épica") < readme.indexOf("## Refinar una historia o una épica"));
+  assert.ok(readme.indexOf("## Refinar una historia o una épica") < readme.indexOf("## Tomar una épica entera"));
+  // One row per state; the README tells the two cases of a released story in one row.
+  assert.equal(tableRows(section).length, tableRows(sectionOf(refine(), "4. Change the stories")).length - 1);
+  assert.match(section, /solo en la máquina del PO, y deja un comentario/);
+  assert.match(section, /\*\*Nada se escribe hasta que todo está aprobado\.\*\*/);
+  assert.match(section, /guarda una línea bajo "Cambios"/);
+  assert.match(section, /\*\*Nunca cambia el estado de una historia\.\*\*/);
+  assert.match(sectionOf(readme, "Cómo funciona"), /`\/orbit:refine`: \[Refinar una historia o una épica\]\(#refinar-una-historia-o-una-épica\)/);
+  assert.match(sectionOf(readme, "Si algo falla"), /^\| `\/orbit:refine` no cambió una historia \|/m);
+  assert.match(readFileSync(join(PLUGIN, "README.md"), "utf8"), /^\| `\/orbit:refine <id> \[what to change\]` \| PO \/ PM \|/m);
+  const diagram = flowDiagram();
+  assert.match(diagram, /^\s+REF\["\/orbit:refine<br\/>.*"\]$/m);
+  assert.match(diagram, /^\s+D -\. ".*" \.-> REF$/m);
+  assert.match(diagram, /^\s+REF -- ".*" --> E$/m);
+  assert.match(sectionOf(skillText("create-epic"), "5. Wrap up"), /`\/orbit:refine <id>`/);
+  assert.match(skillText("setup"), /^- `\/orbit:refine <id> \[what to change\]`: /m);
+  assert.match(sectionOf(skillText("add-story"), "6. Report"), /a change to an approved document \(`\/orbit:refine`\)/);
+});
+
+// ---- every version updates the README ----
+test("every skill has a row in the commands table of both READMEs, so a new command is never left out of them", () => {
+  const skills = readdirSync(join(PLUGIN, "skills"), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && existsSync(join(PLUGIN, "skills", entry.name, "SKILL.md")))
+    .map((entry) => entry.name);
+  assert.ok(skills.length >= 14, `only ${skills.length} skills found`);
+  const commands = sectionOf(rootReadme(), "Comandos");
+  const plugin = readFileSync(join(PLUGIN, "README.md"), "utf8");
+  for (const name of skills) {
+    const row = new RegExp(`^\\| \`/orbit:${name}[ \`]`, "m");
+    assert.match(commands, row, `README.md has no row for /orbit:${name}`);
+    assert.match(plugin, row, `plugins/orbit/README.md has no row for /orbit:${name}`);
+  }
+  assert.match(readFileSync(join(ROOT, "CONTRIBUTING.md"), "utf8"), /^- Cada versión actualiza el \[README\]\(README\.md\) con lo nuevo, en el mismo cambio\./m);
 });
